@@ -99,7 +99,7 @@ Nếu liên kết trực tiếp không hoạt động, mở [Releases](https://g
 
 <a id="root"></a>
 ### Bước 4 · Kiểm tra root và cấp quyền cho ứng dụng
-
+Root thiết bị bằng https://github.com/hackintoanetwork/SCRoot trước.
 Toolbox **không root thiết bị**. Nếu máy chưa root, bấm **Bỏ qua** và tiếp tục cài giao diện. Phần dưới dành cho máy đã có quyền root và trình quản lý KernelSU Next.
 
 1. Bấm **Tự kiểm tra và chuyển bước**. Sau khi nhận đúng thiết bị, Toolbox thử kiểm tra mỗi 5 giây trong tối đa 5 phút. Khi SCR01 vừa khởi động lại, có thể phải chờ vài phút.
