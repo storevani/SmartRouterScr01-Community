@@ -4,6 +4,27 @@
 
 [Chọn bản tải](#download) · [Cài từng bước](#install) · [Quyền root](#root) · [Cách dùng](#use) · [Khắc phục lỗi](#help) · [Mời cà phê](#coffee)
 
+## 🎄 Noel và 🧧 Tết trên SCR01
+
+<p align="center">
+  <img src="images/noel-dark-wide.png" width="49%" alt="Noel ở chế độ ngang với ông già Noel và biểu đồ tốc độ trên nền xanh đêm">
+  <img src="images/tet-dark-wide.png" width="49%" alt="Tết ở chế độ ngang với hoa đào, cờ đỏ sao vàng và lịch âm">
+</p>
+
+Vào **Ứng dụng → Giao diện** để chọn chủ đề. Khi đặt máy nằm ngang trên bàn, bạn vẫn xem được tốc độ mạng, trạng thái điểm phát và số thiết bị đang kết nối.
+
+<details>
+<summary>Xem giao diện dọc của Noel và Tết ở chế độ sáng và tối</summary>
+
+<p align="center">
+  <img src="images/noel-light.png" width="24%" alt="Noel dọc, chế độ sáng">
+  <img src="images/noel-dark.png" width="24%" alt="Noel dọc, chế độ tối">
+  <img src="images/tet-light.png" width="24%" alt="Tết dọc, chế độ sáng">
+  <img src="images/tet-dark.png" width="24%" alt="Tết dọc, chế độ tối">
+</p>
+
+</details>
+
 ## Bạn có thể làm gì?
 
 | Tính năng | Cách dùng thực tế |
@@ -185,24 +206,6 @@ Tính năng này dành cho các tuyến IPv4 nội bộ phù hợp. Internet th�
 | Muốn về Samsung | Dùng bước 7 trong Toolbox. Khi đang ở giao diện Samsung mà Home không trở lại Smart Router, thử **Đa nhiệm → Home**. |
 
 Khi [báo lỗi](https://github.com/storevani/SmartRouterScr01-Community/issues), ghi phiên bản ứng dụng, firmware, thao tác và lỗi đã thấy. Che IMEI, serial, IP, MAC, SSID, QR Wi-Fi, nội dung SMS và thông tin đăng nhập. **Không gửi khóa VPN hoặc bản sao cấu hình riêng.**
-
-## 5. Dành cho người muốn tự build
-
-Mã Android nằm trong `app/`, mã WPF của Toolbox nằm trong `windows/`. Dùng JDK 17, Android SDK 35, Build Tools 35.0.0 và Gradle 8.11.1. Đặt `JAVA_HOME`, `ANDROID_HOME` và đưa Gradle vào PATH. Chạy tại thư mục gốc sau khi tải mã nguồn.
-
-```powershell
-gradle :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
-```
-
-APK release tự build chưa ký. Dùng khóa của bạn cho bản riêng. Bản tự ký không thể cập nhật đè bản Community nếu khác chứng chỉ. Khóa ký không nằm trong kho.
-
-Để build Toolbox trên Windows x64, chạy bước Gradle trước để tải ZXing, cài PowerShell 7 và .NET Framework 4.8. Đặt APK Community 1.3.1 chính thức vào thư mục gốc rồi chạy lệnh sau.
-
-```powershell
-./windows/build.ps1 -Apk ./SmartRouter-SCR01-1.3.1.apk
-```
-
-Script kiểm tra SHA-256, chữ ký APK, chạy kiểm thử nội bộ, xuất ảnh giao diện và kiểm tra lại mã VietQR. Kết quả ở `build/toolbox/`. Tệp APK và EXE phát hành được lưu trong Releases.
 
 <a id="coffee"></a>
 ## ☕ Mời mình một ly cà phê
