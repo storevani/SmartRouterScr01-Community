@@ -14,7 +14,7 @@
 Vào **Ứng dụng → Giao diện** để chọn chủ đề. Khi đặt máy nằm ngang trên bàn, bạn vẫn xem được tốc độ mạng, trạng thái điểm phát và số thiết bị đang kết nối.
 
 <details>
-<summary>Xem giao diện dọc của Noel và Tết ở chế độ sáng và tối</summary>
+Xem giao diện dọc của Noel và Tết ở chế độ sáng và tối
 
 <p align="center">
   <img src="images/noel-light.png" width="24%" alt="Noel dọc, chế độ sáng">
