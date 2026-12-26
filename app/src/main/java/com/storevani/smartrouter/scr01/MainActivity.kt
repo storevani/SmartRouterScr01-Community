@@ -118,6 +118,14 @@ fun Symbol(key: String, tint: Color = LocalContentColor.current, size: Int = 21)
     }
 }
 
+/** Label of a button that leaves this app. The arrow is drawn, the text one shows up as a coloured emoji. */
+@Composable
+internal fun Outside(text: String) {
+    Text(text)
+    Spacer(Modifier.width(6.dp))
+    Symbol("outside", size = 15)
+}
+
 @Composable
 fun Label(value: String, size: Int = 14, color: Color = LocalContentColor.current, bold: Boolean = false) {
     Text(value, color = color, fontSize = size.sp, lineHeight = (size+4).sp, maxLines = 1,
@@ -125,10 +133,11 @@ fun Label(value: String, size: Int = 14, color: Color = LocalContentColor.curren
 }
 
 @Composable
-fun Panel(modifier: Modifier = Modifier, click: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Panel(modifier: Modifier = Modifier, click: (() -> Unit)? = null, vertical: Dp = if (LocalWideMode.current) 9.dp else 14.dp,
+          content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier, shape = tile) {
         Column(Modifier.then(if (click == null) Modifier else Modifier.clickable(onClick = click))
-            .padding(horizontal = 14.dp, vertical = if (LocalWideMode.current) 9.dp else 14.dp),
+            .padding(horizontal = 14.dp, vertical = vertical),
             verticalArrangement = Arrangement.Center, content = content)
     }
 }
@@ -207,6 +216,7 @@ private fun rememberDashboardTraffic(lifecycle: Lifecycle, visible: Boolean): St
 private fun Router(activity: MainActivity) {
     val prefs = remember { activity.getSharedPreferences("ui", Context.MODE_PRIVATE) }
     var mode by remember { mutableIntStateOf(prefs.getInt("theme",0).coerceIn(themeNames.indices)) }
+    var motion by remember { mutableStateOf(prefs.getBoolean("motion",true)) }
     val night = darkTheme(mode,isSystemInDarkTheme())
     val style = season(mode)
     val classic = if (night) darkColorScheme(background = Color(0xFF0B101B), surface = Color(0xFF1B2332),
@@ -268,24 +278,25 @@ private fun Router(activity: MainActivity) {
     }
     MaterialTheme(colorScheme = palette) {
         CompositionLocalProvider(LocalSeason provides style, LocalNight provides night, LocalWideMode provides wide,
-            LocalMotion provides (!info.conserve && !info.hot && !info.low && dialog.isEmpty()),
+            LocalMotion provides (motion && !info.conserve && !info.hot && !info.low && dialog.isEmpty()),
             LocalContentColor provides palette.onSurface) {
             RouterFrame(info,moment,lunar,tab,{tab=it},{dialog=it},{activity.orient(!wide)}) {
                 when(tab){
                     0 -> Overview(info,history,ledger.report) { if(it=="network") tab=1 else dialog=it }
                     1 -> Network(info, share) {dialog=it}
                     2 -> SpeedPage(speed, info.hot)
-                    3 -> Drawer({tab=it},{dialog=it})
+                    3 -> Drawer({tab=it},{ if(it!="sms" || !activity.openMessages()) dialog=it })
                 }
             }
             when(dialog){
                 "coffee" -> CoffeeDialog { dialog="" }
+                "about" -> AboutDialog({ dialog=it }) { dialog="" }
                 "signal" -> SignalFinder(info,sampleId) { dialog="" }
                 "pulse" -> NetworkHealth(info, speed.busy, {dialog=it}) { dialog="" }
                 "journal" -> JournalDialog { dialog="" }
                 "ttl" -> TtlDialog { dialog="" }
                 "lock" -> LockStudio(mode,moment) { dialog="" }
-                "art" -> CompositionLocalProvider(LocalMotion provides (!info.conserve && !info.hot && !info.low)) {
+                "art" -> CompositionLocalProvider(LocalMotion provides (motion && !info.conserve && !info.hot && !info.low)) {
                     ArtworkClock(moment) { dialog="" }
                 }
                 "qr" -> HotspotQrDialog { dialog="" }
@@ -296,16 +307,17 @@ private fun Router(activity: MainActivity) {
                 "health" -> HealthDialog(info) { dialog="" }
                 "traffic" -> DataDialog(ledger, info) { dialog="" }
                 "profiles" -> ProfileDialog(activity,info.plugged) { dialog="" }
+                "ota" -> OtaDialog(activity) { dialog="" }
                 "backup" -> BackupDialog(activity, { restored ->
                     mode = restored.theme
                     LauncherGuard.sync(activity)
                     activity.applyScreen(info.plugged)
                     activity.orient(restored.wide)
                 }) { dialog="" }
-                "sms" -> RouterToolDialog("Tin nhắn", close = { dialog="" }) { SmsToolsCard() }
+                "sms" -> MessagesDialog { dialog="" }
                 "route" -> ShareDialog(share) { dialog="" }
                 "calendar" -> RouterCalendar(moment, lunar) { dialog = "" }
-                "theme" -> ThemePicker(mode, { choice ->
+                "theme" -> ThemePicker(mode, motion, { on -> motion=on; prefs.edit { putBoolean("motion",on) } }, { choice ->
                     mode=choice
                     prefs.edit { putInt("theme",choice) }
                     dialog=""

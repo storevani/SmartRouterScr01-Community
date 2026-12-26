@@ -14,7 +14,7 @@ internal fun ProfileDialog(activity: MainActivity, plugged: Boolean, close: ()->
     var status by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     val profile=preview
-    RouterToolDialog("Profile màn hình", close={ if(!saving)close() }) {
+    RouterToolDialog("Cấu hình nhanh", close={ if(!saving)close() }) {
         Text("Chỉ đổi độ sáng, giữ sáng khi cắm sạc và nhịp theo dõi. Giữ nguyên mạng.",color=muted)
         if (status.isNotBlank()) Text(status,color=accent)
         if (profile==null) {
@@ -41,7 +41,7 @@ internal fun ProfileDialog(activity: MainActivity, plugged: Boolean, close: ()->
                     } catch (_: Exception) { status="Lỗi lưu. Kiểm tra bản sao trước đó." }
                     finally {saving=false}
                 }
-            }){Text("Áp dụng profile")}
+            }){Text("Áp dụng cấu hình")}
             TextButton(enabled=!saving,onClick={preview=null}) {Text("Quay lại")}
         }
     }

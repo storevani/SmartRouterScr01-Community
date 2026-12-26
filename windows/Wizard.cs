@@ -15,8 +15,8 @@ partial class Wizard : Window {
     readonly Grid layout=new Grid();
     readonly StackPanel body=new StackPanel(),rail=new StackPanel();
     readonly TextBlock status=Text("",14,Muted);
-    readonly string[] results=new string[11];
-    readonly bool[] ok=new bool[11];
+    readonly string[] results=new string[12];
+    readonly bool[] ok=new bool[12];
     int page;
     bool busy;
     System.Threading.CancellationTokenSource watch;
@@ -102,7 +102,7 @@ partial class Wizard : Window {
     }
     Wizard() {
         device=new Device(x=>Dispatcher.Invoke(()=>status.Text=x));
-        Title="Smart Router   /   SCR01 Toolbox     •     0.6 Community";
+        Title="Smart Router   /   SCR01 Toolbox     •     "+BuildInfo.Tool+" Community";
         Width=Math.Min(1010,SystemParameters.WorkArea.Width);Height=Math.Min(720,SystemParameters.WorkArea.Height);
         MinWidth=735; MinHeight=505; WindowStartupLocation=WindowStartupLocation.CenterScreen;
         FontFamily=new FontFamily("Segoe UI");Background=BrushOf("#0C1422");
@@ -129,9 +129,10 @@ partial class Wizard : Window {
         group.Children.Add(Text(title,16,White,true));group.Children.Add(Text(line,15,Muted));
         body.Children.Add(Card(group,PanelColor,15));
     }
-    void Link(string title,string address) {
-        body.Children.Add(Btn(title+"  ↗",()=>{try{Process.Start(new ProcessStartInfo(address){UseShellExecute=true});}catch{status.Text="Không mở được trình duyệt.";} }));
+    Button Web(string title,string address) {
+        return Btn(title+"  ↗",()=>{try{Process.Start(new ProcessStartInfo(address){UseShellExecute=true});}catch{status.Text="Không mở được trình duyệt.";} });
     }
+    void Link(string title,string address) {body.Children.Add(Web(title,address));}
     void Work(string title,Func<string> action,string prompt=null,bool primary=true) {
         body.Children.Add(Btn(title,()=>Run(action,prompt),primary));
     }
@@ -154,20 +155,28 @@ partial class Wizard : Window {
         for(int i=0;i<steps.Length;i++) {
             int index=i;
             var item=Btn((ok[i]?"✓   ":(i+1).ToString("00")+"   ")+steps[i],()=>ShowPage(index),n==i);
-            item.Margin=new Thickness(0,4,0,4);
+            item.Margin=new Thickness(0,2,0,2);item.Padding=new Thickness(16,8,16,8);
             if(n!=i) item.Background=BrushOf("#19263A");
             item.IsEnabled=watch==null || i!=3;
             rail.Children.Add(item);
         }
-        rail.Children.Add(new Border {Height=1,Background=BrushOf("#354661"),Margin=new Thickness(0,10,0,10)});
+        rail.Children.Add(new Border {Height=1,Background=BrushOf("#354661"),Margin=new Thickness(0,8,0,8)});
+        int first=rail.Children.Count;
         rail.Children.Add(Btn("↓    Cài đặt APK",()=>ShowPage(8),n==8));
-        rail.Children.Add(Btn("✉    Nhận SMS",()=>ShowPage(10),n==10));
+        rail.Children.Add(Btn("✉    SMS",()=>ShowPage(10),n==10));
+        rail.Children.Add(Btn(device.Latest!=null && device.Latest.NewToolbox?"⟳    Cập nhật  ·  mới":"⟳    Cập nhật",()=>ShowPage(11),n==11));
         rail.Children.Add(Btn("☕   Mời cà phê",()=>ShowPage(9),n==9));
-        rail.Children.Add(Text("COMMUNITY  ·  0.6",12,Purple,true));
-        body.Children.Add(Text(n==10?"CÔNG CỤ    /    ROOT":n==9?"ỦNG HỘ    /    VIETQR":n==8?"CÔNG CỤ    /    USB":"BƯỚC  "+(n+1)+"  /  8     •     "+steps[n].ToUpperInvariant(),13,Purple,true));
+        for(int i=first;i<rail.Children.Count;i++) {
+            var tool=(Button)rail.Children[i];tool.Margin=new Thickness(0,2,0,2);tool.Padding=new Thickness(16,8,16,8);
+        }
+        rail.Children.Add(Text("COMMUNITY  ·  "+BuildInfo.Tool,12,Purple,true));
+        body.Children.Add(Text(n==11?"CÔNG CỤ    /    GITHUB":n==10?"CÔNG CỤ    /    ROOT":n==9?"ỦNG HỘ    /    VIETQR":n==8?"CÔNG CỤ    /    USB":"BƯỚC  "+(n+1)+"  /  8     •     "+steps[n].ToUpperInvariant(),13,Purple,true));
         status.Text=results[n]??"Chọn một thao tác ở trên. Bạn có thể quay lại từng bước ở cột trái.";
         status.Foreground=BrushOf(results[n]==null?Muted:ok[n]?Lime:"#FFBF84");
         switch(n) {
+        case 11:
+            UpdatePage();
+            return;
         case 10:
             SmsPage();
             return;
@@ -180,9 +189,12 @@ partial class Wizard : Window {
         case 0:
             Heading("Thiết lập Samsung SCR01","Cài giao diện tiếng Việt trên router của bạn. Không cần nhập lệnh.");
             Note("01    Chuẩn bị máy tính","Dùng Windows 10 hoặc 11, cáp USB truyền dữ liệu và Internet để tải ADB. Chỉ kết nối một SCR01 chạy Android 11.");
-            Note("02    Chọn tính năng","Cài Smart Router 1.5.0 có sẵn trong Toolbox. Bạn có thể bỏ qua root, VPN và thay đổi màn hình chính.");
+            Note("02    Chọn tính năng","Toolbox tự lấy Smart Router mới nhất khi có Internet, không có thì dùng bản đi kèm. Bạn có thể bỏ qua root, VPN và thay đổi màn hình chính.");
             Note("03    Giữ lại giao diện Samsung","Vào bước 7 để khôi phục màn hình chính Samsung khi kết nối USB vẫn hoạt động.");
-            Link("Tác giả   ·   Nguyễn Mạnh Cường trên Facebook",Facebook);
+            var author=new WrapPanel();
+            author.Children.Add(Web("Tác giả   ·   Nguyễn Mạnh Cường",Facebook));
+            author.Children.Add(Web("luomdeal.com","https://luomdeal.com/"));
+            body.Children.Add(author);
             break;
         case 1:
             Heading("Chuẩn bị ADB","ADB giúp máy tính giao tiếp với SCR01 qua cáp USB.");
@@ -219,10 +231,10 @@ partial class Wizard : Window {
             Work("Cài Tailscale",()=>device.Install(2),"Tải và cài Tailscale trên SCR01? Toolbox không đăng nhập hoặc bật VPN.",false);
             break;
         case 5:
-            Heading("Cài Smart Router","Bản 1.5.0   ·   Android 11   ·   APK tích hợp");
+            Heading("Cài Smart Router","Giao diện tiếng Việt cho SCR01   ·   Android 11");
             Note("Trước khi cập nhật","Tắt chia sẻ VPN trong tab Mạng. Giữ USB kết nối đến khi ứng dụng mở. Android sẽ từ chối bản khác chữ ký. Không gỡ bản cũ để xử lý lỗi.");
             Note("Bản cộng đồng","Dùng chữ ký riêng của bản cộng đồng. Nếu máy đang có bản nội bộ, hãy giữ lại bản cũ. Không gỡ ứng dụng để xử lý lỗi chữ ký.");
-            Work("Cài đặt và mở ứng dụng",()=>device.Install(0),"Cài hoặc cập nhật Smart Router 1.5.0 trên SCR01? Phiên ứng dụng đang chạy sẽ đóng.");
+            Work("Cài đặt và mở ứng dụng",()=>device.Install(0),"Cài hoặc cập nhật Smart Router trên SCR01? Phiên ứng dụng đang chạy sẽ đóng.");
             Work("Chỉ mở bản đã cài",device.Open,null,false);
             break;
         case 6:
@@ -237,7 +249,7 @@ partial class Wizard : Window {
             Note("Cấp quyền Superuser cho Smart Router","Chỉ thực hiện trên máy đã có KernelSU Next và khi bạn tin cậy bản cài. Quyền này cho phép ứng dụng thay đổi hệ thống.\n\n1. Trên SCR01, mở Ứng dụng → KernelSU Next.\n2. Vào Superuser (Siêu người dùng), tìm Smart Router Scr01.\n3. Đối chiếu mã gói com.storevani.smartrouter.scr01 rồi bật quyền Superuser cho đúng ứng dụng và xác nhận nếu được hỏi.\n4. Trở lại Smart Router → Ứng dụng → Sức khỏe để kiểm tra. Muốn thu hồi, tắt công tắc đó trong KernelSU Next.");
             Note("Tổng quan và Wi-Fi","Bấm Ngang / Dọc để xoay. Chạm đồng hồ để mở lịch. Vào Ứng dụng → Mã QR để chia sẻ Wi-Fi với người tin cậy.");
             Note("VPN và mạng nội bộ","Mở NetBird hoặc Tailscale trong Ứng dụng, đăng nhập và xác nhận VPN. Chỉ bật Chia sẻ định tuyến VPN khi tin cậy tất cả khách Wi-Fi.");
-            Note("Nhận SMS và mã OTP","Máy đã root có thể cài module SMS trong mục Nhận SMS ở cuối menu bên trái. Không bắt buộc.");
+            Note("Nhận SMS và mã OTP","Máy đã root có thể gửi và nhận tin sau khi cài module trong mục SMS ở cuối menu bên trái. Không bắt buộc.");
             Note("Kết thúc","Nếu không cần ADB nữa, tắt USB Debugging. Để đổi lại HOME, bật lại gỡ lỗi và mở bước 7.");
             break;
         }
@@ -278,15 +290,15 @@ partial class Wizard : Window {
         }
         var window=new Wizard();
         if(args.Length==1 && args[0]=="--preview") {
-            for(int i=0;i<12;i++) {
+            for(int i=0;i<13;i++) {
                 if(i==9) {
                     var sample=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(sample);
-                    string path=Path.Combine(sample,"Smart Router 1.5.0.apk");
+                    string path=Path.Combine(sample,"Smart Router "+BuildInfo.Name+".apk");
                     try {Device.Extract(path);window.selected=new LocalApk(path);}
                     finally {if(File.Exists(path))File.Delete(path);Directory.Delete(sample);}
                 }
-                window.ShowPage(i==11?10:i==10?9:Math.Min(i,8));
+                window.ShowPage(i==12?11:i==11?10:i==10?9:Math.Min(i,8));
                 var grid=window.layout;
                 grid.Measure(new Size(990,670));grid.Arrange(new Rect(0,0,990,670));grid.UpdateLayout();
                 var bmp=new RenderTargetBitmap(990,670,96,96,PixelFormats.Pbgra32);
@@ -296,6 +308,7 @@ partial class Wizard : Window {
             }
             return 0;
         }
+        window.Loaded+=(s,e)=>window.QuietCheck();
         new Application().Run(window);
         return 0;
     }

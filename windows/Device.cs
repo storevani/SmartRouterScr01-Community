@@ -88,18 +88,22 @@ partial class Device {
             var rules=Run(t+"shell ip -4 rule show");
             Check(rules.Contains("lookup") && !Regex.IsMatch(rules,@"(?m)^\s*17542:"),"Không xác nhận được chia sẻ VPN đã tắt. Kiểm tra mục Mạng trước khi cập nhật.");
         }
-        string path=null;
+        string path=null,temp=null;
         try {
             if(choice==0) {
-                path=Path.Combine(dir,Guid.NewGuid().ToString("N")+".apk");
-                Extract(path);
+                path=NewerApk();
+                if(path==null) {
+                    Directory.CreateDirectory(dir);
+                    path=temp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".apk");
+                    Extract(path);
+                }
             } else path=Vpn(choice);
             Check(t==Connect(),"Kết nối đã thay đổi. Hãy kiểm tra lại từ bước USB.");
             report("Đang cài đặt. Giữ nguyên kết nối USB…");
             Check(Run(t+"install "+(choice==0?"-r ":"")+"--no-streaming \""+path+"\"").Contains("Success"),"Android chưa xác nhận cài thành công.");
             Check(Run(t+"shell pm path "+pkg).Contains("package:"),"Chưa tìm thấy ứng dụng sau khi cài.");
             return choice==0?Launch(t):"Đã cài VPN. Sau bước Smart Router, vào Ứng dụng để mở và đăng nhập.";
-        } finally {if(choice==0 && path!=null && File.Exists(path)) File.Delete(path);}
+        } finally {if(temp!=null && File.Exists(temp)) File.Delete(temp);}
     }
     string Launch(string t) {
         Check(Run(t+"shell am start -W -n "+App+"/.MainActivity").Contains("Status: ok"),"Không mở được Smart Router. Kiểm tra bước cài đặt.");

@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -112,7 +113,54 @@ internal object QuickNetworkSession {
         if (pending != null || ApChange.busy) return@withLock
         val token = ++refreshToken
         val sample = withContext(Dispatchers.IO) { quickSample(context.applicationContext) }
-        if (pending == null && !ApChange.busy && token == refreshToken) update(sample)
+        if (pending == null && !ApChange.busy && token == refreshToken) {
+            update(sample)
+            keepBand(context.applicationContext)
+        }
+    }
+
+    /** Runs once root is available after a boot, also with the screen off. The hotspot may still be starting. */
+    fun settleBand(context: Context) {
+        val app = context.applicationContext
+        val channel = BandPin.channel(app)
+        if (channel == 0) return
+        scope.launch {
+            repeat(8) {
+                refresh(app)
+                if (bandRested && radio?.channel == channel) return@launch
+                delay(15_000)
+            }
+        }
+    }
+
+    private var bandRested = false
+    private var bandFailures = 0
+    private var bandTriedAt = -60_000L
+
+    /** Returns the hotspot to the chosen 5 GHz channel after a reboot or a restart from outside this app. */
+    private fun keepBand(app: Context) {
+        if (locked || status.hotspot != true) return
+        val channel = BandPin.channel(app)
+        val step = bandStep(channel, radio, bandRested, bandFailures, SystemClock.elapsedRealtime() - bandTriedAt)
+        if (step == BandStep.NONE) return
+        pending = QuickNetwork.HOTSPOT
+        ++refreshToken
+        scope.launch {
+            try {
+                val (ok, actual) = withContext(Dispatchers.IO) {
+                    val request = if (step == BandStep.FIVE) "BAND_FIVE|$channel" else "BAND_REST"
+                    (quickReply(app, request, 60) == "SCR|QUICK_OK") to quickSample(app)
+                }
+                update(actual)
+                bandRested = ok
+                if (step == BandStep.FIVE) {
+                    bandTriedAt = SystemClock.elapsedRealtime()
+                    val moved = ok && radio?.channel == channel
+                    bandFailures = if (moved) 0 else bandFailures + 1
+                    HealthLog.event(if (moved) "Điểm phát đã về 5 GHz kênh $channel" else "Chưa đưa được điểm phát về 5 GHz kênh $channel")
+                } else if (!ok) bandRested = true
+            } finally { pending = null }
+        }
     }
 
     fun change(context: Context, kind: QuickNetwork, enabled: Boolean, confirmedHotspotOff: Boolean = false) {
@@ -141,7 +189,8 @@ internal object QuickNetworkSession {
                     }
                 }
                 val (acknowledged, actual) = withContext(Dispatchers.IO) {
-                    val ok = quickReply(app, quickCommand(kind, enabled), 60) == "SCR|QUICK_OK"
+                    val request = startOn(quickCommand(kind, enabled), BandPin.channel(app))
+                    val ok = quickReply(app, request, 60) == "SCR|QUICK_OK"
                     ok to quickSample(app)
                 }
                 update(actual)

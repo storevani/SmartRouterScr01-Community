@@ -141,7 +141,8 @@ internal fun statusChips(root: RootState, network: QuickNetworkStatus, vpn: Bool
 }
 
 @Composable
-internal fun StatusStrip(root: RootState, network: QuickNetworkStatus, vpn: Boolean?, link: Link, open: (String) -> Unit) {
+internal fun StatusStrip(root: RootState, network: QuickNetworkStatus, vpn: Boolean?, link: Link, signal: SignalPoint?,
+                         open: (String) -> Unit) {
     val context = LocalContext.current
     val reason = rootReason(root)
     Surface(Modifier.fillMaxWidth().testTag("overview-status"), shape = tile) {
@@ -161,6 +162,21 @@ internal fun StatusStrip(root: RootState, network: QuickNetworkStatus, vpn: Bool
                     }
                 }
             }
+            // Readings need root, so without it the reason below already says why there are none.
+            if (reason == null) {
+                val note = signalNote(signal)
+                val tint = if (note.weak) MaterialTheme.colorScheme.error else accent
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.fillMaxWidth().height(38.dp).testTag("overview-signal")
+                    .clickable(role = Role.Button, onClickLabel = "Mở Tìm sóng") { open("signal") }.padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Symbol("signal", tint, 16)
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f)) { Label(note.text, 13, bold = true) }
+                    Label(note.hint, 12, if (note.weak) tint else muted, note.weak)
+                    Symbol("arrow", if (note.weak) tint else muted, 14)
+                }
+            }
             if (reason != null) {
                 Row(Modifier.padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(reason, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 17.sp,
@@ -172,21 +188,41 @@ internal fun StatusStrip(root: RootState, network: QuickNetworkStatus, vpn: Bool
     }
 }
 
+/** Keeps the hotspot state fresh while a tab that shows it is open. */
+@Composable
+private fun WatchHotspot(conserve: Boolean) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val context = LocalContext.current
+    LaunchedEffect(lifecycle, context, conserve) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (isActive) {
+                QuickNetworkSession.refresh(context)
+                delay(sampleInterval(false, conserve))
+            }
+        }
+    }
+}
+
+internal fun hotspotText(status: QuickNetworkStatus, radio: RadioStatus?) = when {
+    status.hotspot == false -> "Đang tắt"
+    radio != null -> "${radio.band} · kênh ${radio.channel}"
+    else -> "Quản lý"
+}
+
+internal fun clientsText(status: QuickNetworkStatus, radio: RadioStatus?) = when {
+    status.hotspot == false -> "Điểm phát tắt"
+    radio == null -> "Xem kết nối"
+    radio.count == 0 -> "Chưa có máy"
+    else -> "${radio.count} máy"
+}
+
 @Composable
 internal fun Overview(info:DeviceInfo, history:State<List<Rate>>, usage:UsageReport?, open:(String)->Unit) {
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
     val network = QuickNetworkSession
     val status = network.status
     var confirmHotspotOff by remember { mutableStateOf(false) }
-    LaunchedEffect(lifecycle, context, info.conserve) {
-        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            while (isActive) {
-                network.refresh(context)
-                delay(sampleInterval(false, info.conserve))
-            }
-        }
-    }
+    WatchHotspot(info.conserve)
     val notice = network.notice
     LaunchedEffect(notice) {
         notice?.let {
@@ -227,33 +263,37 @@ internal fun Overview(info:DeviceInfo, history:State<List<Rate>>, usage:UsageRep
         val (rx,tx)=MobileBytes.read()
         if(rx>=0 && tx>=0)rx+tx else null
     }
-    OverviewContent(info,history,usage,status,network.radio,network.pending,network.locked,bytes,open) { kind, enabled ->
+    OverviewContent(RootCheck.status,info,history,usage,status,network.radio,network.pending,network.locked,bytes,open) { kind, enabled ->
         if (kind==QuickNetwork.HOTSPOT && !enabled && network.freshHotspotClients != 0) confirmHotspotOff=true
         else network.change(context,kind,enabled)
     }
 }
 
 @Composable
-internal fun OverviewContent(info: DeviceInfo, history: State<List<Rate>>, usage: UsageReport?,
+internal fun OverviewContent(root: RootState, info: DeviceInfo, history: State<List<Rate>>, usage: UsageReport?,
                             status: QuickNetworkStatus, radio:RadioStatus?, pending:QuickNetwork?,
                             locked:Boolean, bytes:Long?, open:(String)->Unit, change:(QuickNetwork,Boolean)->Unit) {
-    val root = RootCheck.status
-    val strip: @Composable ()->Unit = { StatusStrip(root,status,info.vpn,Cellular.state,open) }
+    val strip: @Composable ()->Unit = { StatusStrip(root,status,info.vpn,Cellular.state,info.placementSignal,open) }
     val wide=LocalWideMode.current
     val festive=LocalSeason.current!=Season.CLASSIC
+    // Portrait festive cards are a little lower so that everything up to the shortcuts fits on one screen.
+    val dense=festive && !wide
+    val cardHeight=if(dense)86.dp else if(festive)94.dp else if(wide)110.dp else 108.dp
+    val cardPadding=if(dense)10.dp else if(wide)9.dp else 14.dp
+    val iconGap=if(dense)4.dp else 6.dp
     val links: @Composable ()->Unit = {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
-            Surface(Modifier.weight(1f).height(if(festive)94.dp else if(wide)110.dp else 108.dp).winterDetail(), shape = tile) {
+            Surface(Modifier.weight(1f).height(cardHeight).winterDetail(), shape = tile) {
                 Box(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.fillMaxSize().testTag("overview-hotspot-details")
                             .clickable(onClickLabel = "Mở quản lý Wi-Fi", role = Role.Button) {
                                 open("hotspot-tools")
-                            }.padding(horizontal = 14.dp, vertical = if (wide) 9.dp else 14.dp),
+                            }.padding(horizontal = 14.dp, vertical = cardPadding),
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Symbol("wifi", accent)
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(iconGap))
                         Label("Điểm phát", 15, bold = true)
                         Label(radio?.let { it.band+" · Kênh "+it.channel } ?: if (root == RootState.READY) "Quản lý Wi-Fi" else "Chờ root", 12, muted)
                     }
@@ -269,9 +309,9 @@ internal fun OverviewContent(info: DeviceInfo, history: State<List<Rate>>, usage
                     }
                 }
             }
-            Panel(Modifier.weight(1f).height(if(festive)94.dp else if(wide)110.dp else 108.dp).winterDetail(), click = { open("clients") }) {
-                Symbol("pc", violet)
-                Spacer(Modifier.height(6.dp))
+            Panel(Modifier.weight(1f).height(cardHeight).winterDetail(), click = { open("clients") }, vertical = cardPadding) {
+                Symbol("pc", accent)
+                Spacer(Modifier.height(iconGap))
                 Label("Thiết bị", 15, bold = true)
                 Label(radio?.let { it.count.toString()+" máy Wi-Fi" } ?: "Xem kết nối", 12, muted)
             }
@@ -314,19 +354,6 @@ internal fun OverviewContent(info: DeviceInfo, history: State<List<Rate>>, usage
             }
         }
     }
-    val signal: @Composable ()->Unit = {
-        Panel(Modifier.fillMaxWidth(),click={open("signal")}){
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Symbol("signal",accent)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)){
-                    Label("Chất lượng sóng",14,bold=true)
-                    Text(info.summary,fontSize=13.sp,lineHeight=17.sp,color=muted)
-                }
-                Symbol("arrow",muted,17)
-            }
-        }
-    }
     val quick: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             listOf("qr" to "Mã QR", "home" to "HOME").forEach { (icon,text) ->
@@ -351,26 +378,25 @@ internal fun OverviewContent(info: DeviceInfo, history: State<List<Rate>>, usage
                     links()
                     quick()
                     plan()
-                    signal()
                     HealthLine(info,open)
                 }
-            } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=gap) {
-                ArtShortcut(Modifier.fillMaxWidth().height(space),open)
+            } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                // 408 dp is everything from the status strip to the shortcuts.
+                ArtShortcut(Modifier.fillMaxWidth().height(minOf(space,maxOf(114.dp,this@BoxWithConstraints.maxHeight-408.dp))),open)
                 strip()
                 FestivalTraffic(info,history,open)
                 links()
                 quick()
                 plan()
-                signal()
                 HealthLine(info,open)
                 TextButton(onClick={open("theme")}) { Text("Giao diện") }
             }
         }
     } else if(wide) Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),horizontalArrangement=gap){
         Column(Modifier.weight(1.27f),verticalArrangement=gap){OverviewTraffic(info, history, open);plan()}
-        Column(Modifier.weight(1f),verticalArrangement=gap){strip();links();quick();signal();HealthLine(info,open)}
+        Column(Modifier.weight(1f),verticalArrangement=gap){strip();links();quick();HealthLine(info,open)}
     } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=gap){
-        Heading("Tổng quan");strip();OverviewTraffic(info, history, open);links();quick();plan();signal();HealthLine(info,open)
+        Heading("Tổng quan");strip();OverviewTraffic(info, history, open);links();quick();plan();HealthLine(info,open)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             TextButton(onClick={open("battery")}){Text(info.charging+" · "+info.temperature)}
             TextButton(onClick={open("theme")}){Text("Giao diện")}
@@ -418,11 +444,14 @@ internal fun RoutingReport(){
 @Composable
 fun Network(info:DeviceInfo,share:ShareSession,open:(String)->Unit){
     val wide=LocalWideMode.current
+    WatchHotspot(info.conserve)
+    val status=QuickNetworkSession.status
+    val radio=QuickNetworkSession.radio
     val left:@Composable ()->Unit={
         Panel(Modifier.fillMaxWidth()){
             Label("Kết nối trên SCR01",16,bold=true)
             listOf(Triple("signal","Di động",info.radio),
-                Triple("wifi","Điểm phát","Quản lý"),Triple("pc","Thiết bị","Đang kết nối"),Triple("qr","Mã QR","Chia sẻ Wi-Fi"),
+                Triple("wifi","Điểm phát",hotspotText(status,radio)),Triple("pc","Thiết bị",clientsText(status,radio)),Triple("qr","Mã QR","Chia sẻ Wi-Fi"),
                 Triple("ttl","TTL máy khách",if(Guard.config.ttl>0)"Đặt ${Guard.config.ttl}" else "Tắt"),
                 Triple("pulse","Sức khỏe mạng","Độ trễ, định tuyến")).forEach {(key,name,value)->
                 Row(Modifier.fillMaxWidth().height(48.dp).clickable {

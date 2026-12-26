@@ -49,7 +49,7 @@ internal fun EditAp(ap: AccessPoint, cancel: () -> Unit, request: (String) -> Un
     Text("Để trống để giữ mật khẩu. Khi đổi bảo mật cần nhập mật khẩu mới.", style=MaterialTheme.typography.bodySmall,color=muted)
     Options("Bảo mật", modes.filterKeys { it != 0 }, security) {security=it}
     Options("Băng tần", bandChoices, band) {band=it}
-    Text("\"Tự động\" trên SCR01 thường chọn 2,4 GHz. Muốn chắc chắn dùng 5 GHz hãy chọn kênh 36. Nếu kênh 36 yếu hoặc nhiễu, thử kênh 149.", style=MaterialTheme.typography.bodySmall,color=muted)
+    Text("\"Tự động\" trên SCR01 thường chọn 2,4 GHz. Muốn chắc chắn dùng 5 GHz hãy chọn kênh 36. Nếu kênh 36 yếu hoặc nhiễu, thử kênh 149. Khi chọn 5 GHz, máy không hỏi lại lúc khởi động: điểm phát lên bằng 2,4 GHz rồi tự chuyển sang 5 GHz khi có root.", style=MaterialTheme.typography.bodySmall,color=muted)
     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
         Text("Ẩn tên Wi-Fi",Modifier.weight(1f))
         Switch(hidden,{hidden=it})

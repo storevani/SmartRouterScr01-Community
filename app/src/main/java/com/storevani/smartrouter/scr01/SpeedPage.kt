@@ -25,6 +25,20 @@ private fun Metric(title: String, value: Double?, tint: Color, modifier: Modifie
     }
 }
 
+@Composable
+private fun Delay(title: String, value: Double?, modifier: Modifier, alert: Boolean = false) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Label(title, 12, muted)
+        Label(value?.let { String.format(vietnamese, if (it >= 100) "%.0f ms" else "%.1f ms", it) } ?: "—", 16,
+            if (alert) MaterialTheme.colorScheme.error else LocalContentColor.current, true)
+    }
+}
+
+/** Queues on the way fill up during a download. From about 200 ms extra, calls and games stutter for everyone. */
+internal fun loadedWarning(idle: Double?, loaded: Double?): String? =
+    if (idle != null && loaded != null && loaded - idle >= 200)
+        "Trễ tăng mạnh khi tải. Gọi video và game dễ giật khi có máy đang tải nặng." else null
+
 // Owned by Router so switching tabs cannot start a second measurement while I/O drains.
 internal class ProbeSession(private val scope: CoroutineScope) {
     var result by mutableStateOf(Measurement())
@@ -101,10 +115,15 @@ internal fun SpeedPage(session: ProbeSession, hot: Boolean = false) {
             Spacer(Modifier.height(12.dp))
             HorizontalDivider()
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Label("Trễ  ${result.latency.display()} ms", 13)
-                Label("Khi tải  ${result.loaded.display()} ms", 13)
-                Label("Jitter  ${result.jitter.display()} ms", 13)
+            val warning = loadedWarning(result.latency, result.loaded)
+            Row(Modifier.fillMaxWidth()) {
+                Delay("Trễ", result.latency, Modifier.weight(1f))
+                Delay("Trễ khi tải", result.loaded, Modifier.weight(1f), warning != null)
+                Delay("Dao động", result.jitter, Modifier.weight(1f))
+            }
+            if (warning != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(warning, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, lineHeight = 17.sp)
             }
             Spacer(Modifier.height(10.dp))
             if (busy && !session.stopping) LinearProgressIndicator(progress = { result.progress }, modifier = Modifier.fillMaxWidth())
@@ -115,7 +134,11 @@ internal fun SpeedPage(session: ProbeSession, hot: Boolean = false) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 probeScales.forEach { size ->
-                    FilterChip(selected = scale == size, enabled = !busy, onClick = { session.select(size) }, label = { Label(probePlan(size).name, 13) })
+                    FilterChip(selected = scale == size, enabled = !busy, onClick = { session.select(size) }, label = { Label(probePlan(size).name, 13, bold = scale == size) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            disabledSelectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = .45f)))
                 }
             }
             if (hot) Text("Máy đang nóng. Chờ nhiệt giảm trước khi bắt đầu đo.", color=MaterialTheme.colorScheme.error)
@@ -138,7 +161,7 @@ internal fun SpeedPage(session: ProbeSession, hot: Boolean = false) {
             TextButton(enabled = !busy, onClick = {
                 val native = context.packageManager.getLaunchIntentForPackage("org.zwanoo.android.speedtest")
                 context.launchApp(native ?: Intent(Intent.ACTION_VIEW, "https://www.speedtest.net/".toUri()))
-            }) { Text("Mở Ookla bên ngoài ↗") }
+            }) { Outside("Mở Ookla bên ngoài") }
         }
     }
     val layout = Modifier.fillMaxSize().verticalScroll(rememberScrollState())

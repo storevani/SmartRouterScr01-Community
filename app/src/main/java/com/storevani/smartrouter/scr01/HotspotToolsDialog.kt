@@ -69,7 +69,7 @@ internal fun HotspotToolsDialog(clients: Boolean, open: (String) -> Unit, close:
         withContext(Dispatchers.IO) {
             radio=clientSnapshot(context)
             ap=if(clients) null else runCatching {
-                readAp(context)?.let { AccessPoint(it.substringBefore('|'),it.substringAfter('|')) }
+                readAp(context)?.let { AccessPoint(it.substringBefore('|'),it.substringAfter('|'),BandPin.channel(context)) }
             }.getOrNull()
         }
         loading=false

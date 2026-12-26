@@ -10,8 +10,8 @@ android {
         applicationId = "com.storevani.smartrouter.scr01"
         minSdk = 30
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.5.0"
+        versionCode = 28
+        versionName = "1.6.0"
     }
     buildTypes.getByName("release") {
         isMinifyEnabled = true

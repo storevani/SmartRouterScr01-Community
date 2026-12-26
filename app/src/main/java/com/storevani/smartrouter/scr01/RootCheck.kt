@@ -72,6 +72,7 @@ internal object RootCheck {
                     if (ok) {
                         LauncherGuard.sync(app)
                         Guard.refresh(app)
+                        QuickNetworkSession.settleBand(app)
                         return@launch
                     }
                     if (manual || uptime >= 300) return@launch

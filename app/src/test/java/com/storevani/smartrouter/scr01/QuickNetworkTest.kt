@@ -4,6 +4,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class QuickNetworkTest {
+    @Test fun hotspotReturnsToTheChosenChannelWithoutLooping() {
+        val low = RadioStatus(2412,1,0,10,null)
+        val high = RadioStatus(5180,36,2,10,null)
+        assertEquals(BandStep.NONE, bandStep(0,low,false,0,90_000))
+        assertEquals(BandStep.NONE, bandStep(36,null,false,0,90_000))
+        assertEquals(BandStep.FIVE, bandStep(36,low,true,0,90_000))
+        assertEquals(BandStep.NONE, bandStep(36,low,true,1,59_999))
+        assertEquals(BandStep.NONE, bandStep(36,low,true,3,90_000))
+        assertEquals(BandStep.REST, bandStep(36,high,false,0,90_000))
+        assertEquals(BandStep.NONE, bandStep(36,high,true,0,90_000))
+    }
+    @Test fun switchingOnStartsOnTheChosenChannel() {
+        assertEquals("QUICK_WIFI_ON|36", startOn("QUICK_WIFI_ON",36))
+        assertEquals("ON|149", startOn("ON",149))
+        assertEquals("QUICK_WIFI_ON", startOn("QUICK_WIFI_ON",0))
+        listOf("OFF","QUICK_WIFI_OFF","QUICK_DATA_ON","DATA_ON").forEach { assertEquals(it, startOn(it,36)) }
+    }
+    @Test fun onlyKeptBandEditsChangeThePin() {
+        fun save(band: Int) = "SAVE|a|b|c|$band|false|0|1|false"
+        assertEquals(36, pinAfter(save(36)))
+        assertEquals(0, pinAfter(save(1)))
+        assertEquals(0, pinAfter(save(3)))
+        assertNull(pinAfter("OFF"))
+        assertNull(pinAfter("DATA_ON"))
+    }
+
     @Test fun `explicit verified states remain independent`() {
         assertEquals(QuickNetworkStatus(true, false), parseQuickStatus("SCR|QUICK_STATE|ON|OFF"))
         assertEquals(QuickNetworkStatus(false, true), parseQuickStatus("SCR|QUICK_STATE|OFF|ON"))

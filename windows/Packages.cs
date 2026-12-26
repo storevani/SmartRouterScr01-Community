@@ -31,7 +31,7 @@ partial class Device {
         string tmp=path+"."+Guid.NewGuid().ToString("N");
         try {
             var req=(HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent="SCR01-Toolbox/0.6"; req.Timeout=30000; req.ReadWriteTimeout=30000;
+            req.UserAgent="SCR01-Toolbox/"+BuildInfo.Tool; req.Timeout=30000; req.ReadWriteTimeout=30000;
             using(var res=(HttpWebResponse)req.GetResponse()) {
                 Check(res.ResponseUri.Scheme=="https","Liên kết không an toàn.");
                 using(var src=res.GetResponseStream())

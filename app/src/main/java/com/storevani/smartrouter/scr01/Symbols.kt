@@ -18,6 +18,8 @@ internal val symbols = mapOf(
     "shield" to "M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6ZM8 12l3 3 5-6",
     "signal" to "M4 20v-3M9 20v-7M14 20V9M19 20V4",
     "battery" to "M2 6h18v12H2zM23 10v4M6 10v4M10 10v4M14 10v4",
+    "about" to "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M12 11V17M12 7h.1",
+    "outside" to "M14 3h7v7M21 3L11 13M18 14v7H3V6h7",
     "arrow" to "M9 5l7 7-7 7",
     "find" to "M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0M15 15l6 6",
     "settings" to "M12 2l9 5v10l-9 5-9-5V7ZM16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0",

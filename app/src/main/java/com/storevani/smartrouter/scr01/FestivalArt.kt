@@ -49,19 +49,34 @@ internal fun Artwork(style: Season, modifier: Modifier, focus: Float? = null) {
 
 private data class Light(val x:Float, val y:Float, val radius:Float, val phase:Float)
 
+internal const val MOTION_SECONDS = 10f
+
+/** How far the snow has moved after [elapsed] seconds: full speed first, then slowing to a stop over the last two. */
+internal fun glide(elapsed: Float): Float {
+    val cruise = MOTION_SECONDS - 2f
+    if (elapsed <= cruise) return elapsed.coerceAtLeast(0f)
+    val slow = (elapsed - cruise).coerceAtMost(2f)
+    return cruise + slow - slow * slow / 4f
+}
+
+/** The overview usually stays on screen with nobody watching, so it only moves for a moment. [endless] is for the clock. */
 @Composable
-private fun FairyLights(style: Season, move: Boolean, modifier: Modifier) {
+private fun FairyLights(style: Season, move: Boolean, modifier: Modifier, endless: Boolean = false) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val tick = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(lifecycle,move) {
+    LaunchedEffect(lifecycle,move,endless) {
         if (!move) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (Settings.Global.getFloat(context.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f)
                 return@repeatOnLifecycle
+            val began = android.os.SystemClock.uptimeMillis()
+            val from = tick.floatValue
             while (isActive) {
-                tick.floatValue = (android.os.SystemClock.uptimeMillis()%60000L)/1000f
-                delay(80L)
+                val elapsed = android.os.SystemClock.uptimeMillis() - began
+                tick.floatValue = (from + if (endless) (elapsed%60000L)/1000f else glide(elapsed/1000f)) % 60f
+                if (!endless && elapsed >= MOTION_SECONDS*1000) break
+                delay(if (endless) 80L else 40L)
             }
         }
     }
@@ -150,7 +165,7 @@ internal fun ArtworkClock(moment: State<ZonedDateTime>, close: ()->Unit) {
                 Artwork(style,Modifier.matchParentSize(),0f)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                     0f to Color.Black.copy(.54f), .40f to Color.Transparent)))
-                FairyLights(style,LocalMotion.current,Modifier.matchParentSize().graphicsLayer())
+                FairyLights(style,LocalMotion.current,Modifier.matchParentSize().graphicsLayer(),endless=true)
             }
             Column(Modifier.padding(top=if(wide) 12.dp else 52.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 Text(now.format(DateTimeFormatter.ofPattern("HH:mm")),color=Color.White,

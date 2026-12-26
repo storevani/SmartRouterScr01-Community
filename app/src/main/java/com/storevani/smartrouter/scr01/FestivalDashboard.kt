@@ -99,14 +99,14 @@ internal fun FestivalTraffic(info: DeviceInfo, samples: State<List<Rate>>, open:
     val line=Brush.linearGradient(listOf(Color.White.copy(.72f),edge.copy(.28f),edge.copy(.68f)))
     Column(Modifier.fillMaxWidth().clip(shape).background(fill).border(1.dp,line,shape)
         .clickable(role=Role.Button,onClickLabel="Xem thống kê data") { open("traffic") }
-        .padding(horizontal=16.dp,vertical=if(wide)10.dp else 14.dp)) {
+        .padding(horizontal=16.dp,vertical=10.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Symbol("signal",down,16)
             Spacer(Modifier.width(6.dp))
             Box(Modifier.weight(1f)) { Label(info.carrier+" · "+info.radio,14,bold=true) }
             Label("60 giây  ·  Mb/s",12,muted)
         }
-        Spacer(Modifier.height(if(wide)7.dp else 13.dp))
+        Spacer(Modifier.height(if(wide)7.dp else 8.dp))
         Row(verticalAlignment=Alignment.CenterVertically) {
             listOf("Tải xuống" to history.lastOrNull()?.down,"Tải lên" to history.lastOrNull()?.up)
                 .forEachIndexed { i,(title,value) ->
@@ -119,12 +119,12 @@ internal fun FestivalTraffic(info: DeviceInfo, samples: State<List<Rate>>, open:
                                 color=tint,fontWeight=FontWeight.Bold)
                             Label(" $title",13,tint,true)
                         }
-                        Text(rate(value),fontSize=if(wide)24.sp else 32.sp,lineHeight=if(wide)28.sp else 38.sp,
+                        Text(rate(value),fontSize=if(wide)24.sp else 32.sp,lineHeight=if(wide)28.sp else 34.sp,
                             letterSpacing=(-.8).sp,fontWeight=FontWeight.Bold,maxLines=1)
                     }
                 }
         }
-        Canvas(Modifier.fillMaxWidth().height(if(wide)34.dp else 55.dp).padding(vertical=4.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(if(wide)34.dp else 44.dp).padding(vertical=4.dp)) {
             repeat(3) { i ->
                 val y=size.height*i/2
                 drawLine(colors.onSurface.copy(alpha=.10f),Offset(0f,y),Offset(size.width,y))

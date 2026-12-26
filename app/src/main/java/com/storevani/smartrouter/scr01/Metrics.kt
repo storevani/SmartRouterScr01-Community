@@ -97,13 +97,24 @@ internal fun Context.readInfo(serving: ServingRadio? = null): DeviceInfo {
     )
 }
 
-data class Counters(val time: Long, val rx: Long, val tx: Long)
+data class Counters(val time: Long, val rx: Long, val tx: Long, val direct: Boolean = true)
 data class Rate(val down: Float, val up: Float)
 
 /** While the charge limit drains the battery Android reports no power, though the cable is plugged in. */
 internal fun externalPower(plugged: Int, guard: GuardState?) = plugged > 0 || guard?.drain == true
 
-internal data class ByteTotals(val rx: Long, val tx: Long)
+/** [direct] tells interface counters from the TrafficStats fallback. The two totals cannot be compared. */
+internal data class ByteTotals(val rx: Long, val tx: Long, val direct: Boolean = true)
+
+/** As the home app this process starts seconds after boot, before the interface counters can be read. Keep trying
+ * them on every read, report nothing meanwhile, and settle for the fallback only when they never show up. */
+internal class ByteSource(private val links: () -> ByteTotals?, private val stats: () -> ByteTotals, private val uptime: () -> Long) {
+    @Volatile private var seen = false
+    fun read(): ByteTotals {
+        links()?.let { seen = true; return it }
+        return if (seen || uptime() < 180_000L) ByteTotals(-1,-1) else stats()
+    }
+}
 
 /** Totals of every mobile interface. Android 11 forwards IPv6 downloads of hotspot clients inside the kernel
  * (BPF tethering), before the point where TrafficStats counts, so only the interface counters see them. */
@@ -115,17 +126,16 @@ internal object MobileBytes {
         if (links.isEmpty()) null else ByteTotals(total("rx_bytes"),total("tx_bytes"))
     }.getOrNull()
     private val root = File("/sys/class/net")
-    // Decided once. Switching sources between two samples would look like a jump in traffic.
-    val direct by lazy { sum(root) != null }
-    fun read(): ByteTotals = if (direct) sum(root) ?: ByteTotals(-1,-1)
-        else ByteTotals(TrafficStats.getMobileRxBytes(),TrafficStats.getMobileTxBytes())
+    private val source = ByteSource({ sum(root) },
+        { ByteTotals(TrafficStats.getMobileRxBytes(),TrafficStats.getMobileTxBytes(),false) }, SystemClock::elapsedRealtime)
+    fun read(): ByteTotals = source.read()
 }
 
-fun counters(): Counters = MobileBytes.read().let { Counters(SystemClock.elapsedRealtime(), it.rx, it.tx) }
+fun counters(): Counters = MobileBytes.read().let { Counters(SystemClock.elapsedRealtime(), it.rx, it.tx, it.direct) }
 
 fun measure(before: Counters, now: Counters): Rate? {
     val elapsed = now.time - before.time
-    if (elapsed <= 0 || before.rx < 0 || before.tx < 0 || now.rx < before.rx || now.tx < before.tx) return null
+    if (elapsed <= 0 || before.direct != now.direct || before.rx < 0 || before.tx < 0 || now.rx < before.rx || now.tx < before.tx) return null
     val factor = 0.008f / elapsed
     return Rate((now.rx - before.rx) * factor, (now.tx - before.tx) * factor)
 }

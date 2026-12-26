@@ -39,6 +39,11 @@ class LauncherToolsTest {
         assertTrue(ap.on)
         assertFalse(ap.hidden)
         assertEquals(3,ap.band)
+        fun pinned(band:Int,channel:Int,pin:Int)=AccessPoint("on",b64(name)+"|$band|false|0|1|false|$channel",pin).bandChoice
+        assertEquals(36,pinned(1,0,36))
+        assertEquals(149,pinned(2,149,36))
+        assertEquals(3,pinned(3,0,36))
+        assertEquals(1,pinned(1,0,0))
         fun choice(band:Int,channel:Int)=AccessPoint("on",b64(name)+"|$band|false|0|1|false|$channel").bandChoice
         assertEquals(listOf(3,1,36,149),listOf(choice(3,0),choice(1,6),choice(2,36),choice(2,149)))
         assertEquals(2,choice(2,44)) // An unlisted channel is kept unless the owner picks another one.

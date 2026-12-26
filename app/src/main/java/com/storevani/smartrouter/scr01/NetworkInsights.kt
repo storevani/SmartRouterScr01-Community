@@ -22,6 +22,17 @@ internal fun signalPoint(serving:ServingRadio?, lte:Int?, nr:Int?, sinr:Int?): S
     return SignalPoint("4G" + (serving.lteBand?.let { " B$it" } ?: ""),lte,null)
 }
 
+internal data class SignalNote(val text:String, val hint:String, val weak:Boolean)
+
+/** One line for the overview, about the network that carries the data: 5G while connected, otherwise 4G. */
+internal fun signalNote(point:SignalPoint?):SignalNote {
+    if (point == null) return SignalNote("Chưa đọc được chất lượng sóng","Tìm sóng",false)
+    val grade = quality(point.rsrp,point.sinr)
+    val weak = grade == "kém"
+    return SignalNote("${point.band} $grade · ${point.rsrp} dBm".replace('-','−'),
+        if (weak) "Nên đổi chỗ" else "Tìm sóng",weak)
+}
+
 internal data class Placement(val name:String, val band:String, val score:Int, val rsrp:Int)
 internal fun placement(name:String, points:List<SignalPoint?>):Placement? {
     val last = points.takeLast(3).filterNotNull()

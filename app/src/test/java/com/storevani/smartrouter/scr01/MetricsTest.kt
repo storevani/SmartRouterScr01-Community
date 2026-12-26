@@ -29,6 +29,28 @@ class MetricsTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun keepsTryingInterfaceCountersThatAppearAfterBoot() {
+        var links: ByteTotals? = null
+        var uptime = 11_000L
+        val source = ByteSource({ links },{ ByteTotals(8,9,false) },{ uptime })
+        assertEquals(ByteTotals(-1,-1),source.read())
+        links = ByteTotals(488,41)
+        assertEquals(ByteTotals(488,41),source.read())
+        // A single failed read later must not fall back to totals that miss client traffic.
+        links = null
+        uptime = 600_000L
+        assertEquals(ByteTotals(-1,-1),source.read())
+    }
+    @Test fun usesTheFallbackOnlyWhenInterfaceCountersNeverAppear() {
+        var links: ByteTotals? = null
+        val source = ByteSource({ links },{ ByteTotals(8,9,false) },{ 180_000L })
+        val fallback = source.read()
+        assertEquals(ByteTotals(8,9,false),fallback)
+        links = ByteTotals(488,41)
+        assertEquals(ByteTotals(488,41),source.read())
+        assertNull(measure(Counters(0,8,9,false),Counters(1000,488,41)))
+    }
+
     @Test fun drainingToTheChargeLimitStillCountsAsPlugged() {
         val draining = GuardState(1,81,true,true,0,null)
         assertTrue(externalPower(0,draining))

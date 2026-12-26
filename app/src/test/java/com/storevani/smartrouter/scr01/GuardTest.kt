@@ -61,6 +61,9 @@ class GuardTest {
         assertTrue(matchTools(tools,"").any { it.icon == "home" })
         assertEquals(listOf("qr"),matchTools(tools,"mã qr").map { it.icon })
         for (tool in tools) assertTrue(tool.icon,tool.icon in symbols)
+        // The author's own entries are no router tools, so they close the list.
+        assertEquals(listOf("about","coffee"),matchTools(tools,"").takeLast(2).map { it.icon })
+        assertEquals(tools.size,tools.map { it.name }.toSet().size)
     }
 
     @Test fun ttlLoaderIsStaticArm64() {

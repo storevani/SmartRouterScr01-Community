@@ -56,7 +56,7 @@ internal fun radioStatus(details: Boolean = false): RadioStatus? = runCatching {
 internal fun b64(text: String) = Base64.getEncoder().encodeToString(text.toByteArray())
 internal fun decode64(text: String) = Base64.getDecoder().decode(text).decodeToString(throwOnInvalidSequence = true)
 
-internal class AccessPoint(val state: String, val raw: String) {
+internal class AccessPoint(val state: String, val raw: String, pinned: Int = 0) {
     private val fields = raw.split('|')
     val name = decode64(fields[0])
     val band = fields[1].toInt()
@@ -66,11 +66,47 @@ internal class AccessPoint(val state: String, val raw: String) {
     val autoOff = fields[5].toBooleanStrict()
     val channel = fields[6].toInt()
     val on get() = state == "on"
-    /** Key in [bandChoices]. A 5 GHz network is only kept by this firmware together with its channel. */
-    val bandChoice = if (band == 2 && channel in bandChoices) channel else band
+    /** Key in [bandChoices]. A 5 GHz network is only kept by this firmware together with its channel.
+     * With a [pinned] channel the firmware holds 2.4 GHz on purpose, see [BandPin]. */
+    val bandChoice = when {
+        band == 2 && channel in bandChoices -> channel
+        band == 1 && pinned in fixedChannels -> pinned
+        else -> band
+    }
 }
 
 internal val bandChoices = mapOf(3 to "Tự động", 1 to "2,4 GHz", 36 to "5 GHz · kênh 36", 149 to "5 GHz · kênh 149")
+
+internal val fixedChannels = setOf(36,149)
+
+/** The 5 GHz channel chosen in Smart Router, 0 for none. The firmware config keeps 2.4 GHz, because with 5 GHz saved
+ * SCR01 asks "indoors or outdoors" at every boot and falls back to 2.4 GHz when nobody answers. */
+internal object BandPin {
+    private fun prefs(context: Context) = context.getSharedPreferences("hotspot",0)
+    fun channel(context: Context) = prefs(context).getInt("channel",0).takeIf { it in fixedChannels } ?: 0
+    fun set(context: Context, channel: Int) = prefs(context).edit().putInt("channel",channel).apply()
+}
+
+/** Channel to remember after a SAVE request was kept, null when the request did not touch the band. */
+internal fun pinAfter(request: String): Int? {
+    val fields = request.split('|')
+    if (fields.size != 9 || fields[0] != "SAVE") return null
+    return fields[4].toIntOrNull()?.let { if (it in fixedChannels) it else 0 }
+}
+
+/** Switching on goes straight to the chosen channel, so clients do not join 2.4 GHz and drop again. */
+internal fun startOn(request: String, channel: Int) =
+    if (request in setOf("ON","QUICK_WIFI_ON") && channel in fixedChannels) "$request|$channel" else request
+
+internal enum class BandStep { NONE, REST, FIVE }
+
+/** What a running hotspot still needs. Three failed moves in a row stop the retries until the next app start. */
+internal fun bandStep(pinned: Int, radio: RadioStatus?, rested: Boolean, failures: Int, sinceLast: Long) = when {
+    pinned == 0 || radio == null -> BandStep.NONE
+    radio.channel == pinned -> if (rested) BandStep.NONE else BandStep.REST
+    failures >= 3 || sinceLast < 60_000L -> BandStep.NONE
+    else -> BandStep.FIVE
+}
 
 internal fun wifiValidation(name: String, password: String, limit: String, requirePassword: Boolean): String? = when {
     name.isBlank() || name.toByteArray().size > 32 || name.any { it.isISOControl() } -> "Tên Wi-Fi cần từ 1 đến 32 byte UTF-8 và không có ký tự điều khiển."
@@ -157,7 +193,7 @@ internal object ApChange {
                         // Missing reply is handled as an unverified outcome.
                     } finally { replies.close() }
                 }
-                withContext(Dispatchers.IO) { p.sendBridgeLine(request) }
+                withContext(Dispatchers.IO) { p.sendBridgeLine(startOn(request,BandPin.channel(app))) }
                 val initial = awaitTrialReply(replies, 70_000)
                 // The bridge reports PENDING once the new state is running. It still restores the old one
                 // by itself when applying fails or when this app dies before answering.
@@ -190,6 +226,7 @@ internal object ApChange {
                     if (onMobile) status.mobile else status.hotspot
                 }
             }
+            if (result == "SAVED") pinAfter(request)?.let { BandPin.set(app,it) }
             QuickNetworkSession.invalidateAfterLegacyChange()
             phase = result ?: "UNKNOWN"
         }

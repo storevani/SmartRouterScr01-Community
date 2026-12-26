@@ -76,12 +76,37 @@ static class Tests {
             d.Fixture=rootFixture;
         } finally {if(File.Exists(apk))File.Delete(apk);}
         var ready=d.Fixture;
-        try {return Sms(d,before);} finally {d.Fixture=ready;}
+        try {int feed=Feed(); return feed!=0?feed:Sms(d,before);} finally {d.Fixture=ready;}
+    }
+    static int Feed() {
+        using(var key=new System.Security.Cryptography.RSACng(2048))
+        using(var other=new System.Security.Cryptography.RSACng(2048)) {
+            string hash=new string('a',64),page=Device.Releases+"/download/v9.8.7/";
+            string body="{\"app\":\"scr01\",\"channel\":\"community\",\"name\":\"9.8.7\",\"versionCode\":999,\"notes\":\"Mới\",\"size\":1,\"sha256\":\""+hash+
+                "\",\"url\":\""+page+"SmartRouter-SCR01-9.8.7.apk\",\"toolbox\":\"99.1\",\"toolboxSha256\":\""+hash+
+                "\",\"toolboxUrl\":\""+page+"SCR01-Toolbox-99.1-x64.exe\",\"toolboxSize\":1}";
+            Func<string,byte[]> sign=text=>{
+                var payload=System.Text.Encoding.UTF8.GetBytes(text);
+                var sig=key.SignData(payload,System.Security.Cryptography.HashAlgorithmName.SHA256,System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+                return System.Text.Encoding.UTF8.GetBytes("{\"payload\":\""+Convert.ToBase64String(payload)+"\",\"signature\":\""+Convert.ToBase64String(sig)+"\"}");
+            };
+            var feed=Device.ReadFeed(sign(body),key);
+            if(!feed.NewToolbox || !feed.NewApk || feed.Notes!="Mới" || feed.ToolboxFile!="SCR01-Toolbox-99.1-x64.exe")return 40;
+            try {Device.ReadFeed(sign(body),other);return 41;} catch(InvalidOperationException) {}
+            foreach(string bad in new[]{body.Replace("community","beta"),body.Replace("storevani/","someone/"),body.Replace("99.1","../x"),
+                body.Replace(hash,"00"),body.Replace("https:","http:"),"{}",""}) {
+                try {Device.ReadFeed(sign(bad),key);return 42;} catch(InvalidOperationException) {}
+            }
+            using(var real=Device.ReleaseKey()) if(real.KeySize!=3072)return 43;
+        }
+        return 0;
     }
     static int Sms(Device d,Func<string,string> before) {
         var installed=new System.Collections.Generic.Dictionary<string,string>();
+        var removed=new System.Collections.Generic.HashSet<string>();
         string firmware="OTHER",extra="",domain="DENIED",flag="";
-        int pushes=0,reboots=0;
+        int pushes=0,reboots=0,installs=0;
+        bool stuck=false;
         d.Fixture=cmd=>{
             if(cmd.EndsWith(".incremental"))return firmware;
             if(cmd.EndsWith("sys.boot_completed"))return "1";
@@ -91,13 +116,20 @@ static class Tests {
             if(cmd.Contains("[ -x "))return "YES";
             if(cmd.Contains("ls /data/adb/modules'"))return "meta-overlayfs\n"+extra+string.Join("\n",installed.Keys);
             if(cmd.Contains("module.prop")) {
-                foreach(var pair in installed)if(cmd.Contains("/"+pair.Key+"/"))return "id="+pair.Key+"\nversion="+pair.Value+"\n\napply.sh\n"+flag;
+                foreach(var pair in installed)if(cmd.Contains("/"+pair.Key+"/"))
+                    return "id="+pair.Key+"\nversion="+pair.Value+"\n\napply.sh\n"+(removed.Contains(pair.Key)?"remove\n":"")+flag;
                 return "";
             }
             if(cmd.Contains(" push ")) {pushes++;return "";}
-            if(cmd.Contains("sha256sum"))return (cmd.Contains("cs_domain")?BuildInfo.DomainHash:BuildInfo.ViettelHash).ToLowerInvariant()+"  x";
+            if(cmd.Contains("sha256sum"))return BuildInfo.SmsHash.ToLowerInvariant()+"  x";
+            if(cmd.Contains(" module uninstall ")) {
+                if(pushes==0)throw new Exception();
+                foreach(string id in installed.Keys)if(!stuck && cmd.Contains(" "+id+" "))removed.Add(id);
+                return "";
+            }
             if(cmd.Contains(" module install ")) {
-                installed[cmd.Contains("cs_domain")?"scr01_cs_domain":"scr01_viettel_sms"]=cmd.Contains("cs_domain")?BuildInfo.DomainVersion:BuildInfo.ViettelVersion;
+                foreach(string id in installed.Keys)if(id!="scr01_sms" && !removed.Contains(id))return "! Hãy gỡ module "+id+" trước";
+                installs++;installed["scr01_sms"]=BuildInfo.SmsVersion;
                 return "- Module installed successfully!";
             }
             if(cmd.Contains("rm -f"))return "";
@@ -109,25 +141,28 @@ static class Tests {
         try {d.RebootSms();return 24;} catch(InvalidOperationException) {}
         if(pushes!=0 || reboots!=0)return 25;
         firmware="SCR01KDU1AVK2"; extra="SCR01_SMS_Enable\n";
-        installed["scr01_sms_receive"]="0.1.8";
         try {d.InstallSms();return 26;} catch(InvalidOperationException) {}
         if(pushes!=0)return 27;
         extra="";
+        installed["scr01_sms_receive"]="0.2.2"; installed["scr01_cs_domain"]="1.0.0";
         try {d.SmsStatus();return 28;} catch(InvalidOperationException) {}
+        stuck=true;
+        try {d.InstallSms();return 29;} catch(InvalidOperationException) {}
+        if(installs!=0)return 30;
+        stuck=false; d.InstallSms();
+        if(installs!=1 || removed.Count!=2)return 31;
         d.InstallSms();
-        if(pushes!=2 || installed.Count!=3 || installed["scr01_sms_receive"]!="0.1.8")return 29;
-        d.InstallSms();
-        if(pushes!=2)return 30;
-        installed["scr01_cs_domain"]="99.0.0"; d.InstallSms();
-        if(pushes!=2)return 31;
-        installed["scr01_cs_domain"]="0.9.0"; d.InstallSms();
-        if(pushes!=3)return 32;
-        try {d.SmsStatus();return 33;} catch(InvalidOperationException) {}
+        if(installs!=1)return 32;
+        installed["scr01_sms"]="0.9.0"; d.InstallSms();
+        if(installs!=2)return 33;
+        installed["scr01_sms"]="99.0.0"; d.InstallSms();
+        if(installs!=2)return 34;
+        try {d.SmsStatus();return 35;} catch(InvalidOperationException) {}
         domain="HOME"; flag="update";
-        try {d.SmsStatus();return 34;} catch(InvalidOperationException) {}
+        try {d.SmsStatus();return 36;} catch(InvalidOperationException) {}
         flag="";
         d.SmsStatus();
         d.RebootSms();
-        return reboots==1?0:35;
+        return reboots==1?0:37;
     }
 }

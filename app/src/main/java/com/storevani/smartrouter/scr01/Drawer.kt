@@ -26,19 +26,21 @@ private data class Entry(val label:String,val component:ComponentName,val icon:I
 internal data class Tool(val name:String,val icon:String,val tint:Long,val elsewhere:Boolean=false)
 internal fun matchTools(all:List<Tool>,query:String)=
     if(query.isBlank()) all.filter {!it.elsewhere} else all.filter {it.name.contains(query.trim(),true)}
+// Network first, then the device, then its looks. The author's own entries close the list.
 internal val tools=listOf(
-    Tool("Tìm sóng","signal",0xFFBBF882),Tool("Sức khỏe mạng","pulse",0xFF73DFEC,true),Tool("Nhật ký","journal",0xFFFFC677),
-    Tool("Màn hình khóa","lock",0xFFBCAAFA),
-    Tool("Sức khỏe","health",0xFFB5FB72),
-    Tool("Sao lưu","backup",0xFF93BBFF),
-    Tool("Profile","profiles",0xFFFFC677),
-    Tool("Mời cà phê","coffee",0xFFFFC677),
-    Tool("Wi-Fi","wifi",0xFF73DFEC,true),Tool("Dữ liệu SIM","sim",0xFFFFC677,true),
-    Tool("Định tuyến","route",0xFF75D9B1,true),Tool("VPN","shield",0xFFBCAAFA,true),Tool("TTL máy khách","ttl",0xFF75D9B1,true),
-    Tool("Thiết bị","pc",0xFF93BBFF,true),Tool("Mã QR","qr",0xFFF4F5FF,true),
-    Tool("Đo tốc độ","speed",0xFFBBF882,true),Tool("Thống kê","chart",0xFFBCAAFA),Tool("Tin nhắn","sms",0xFFFDA88C),
+    Tool("Tìm sóng","signal",0xFFBBF882),Tool("Thống kê","chart",0xFFBCAAFA),Tool("Tin nhắn","sms",0xFFFDA88C),
+    Tool("Sức khỏe","health",0xFFB5FB72),Tool("Nhật ký","journal",0xFFFFC677),
+    Tool("Pin và màn hình","battery",0xFFFFD486),
+    Tool("Cấu hình nhanh","profiles",0xFFFFC677),Tool("Sao lưu","backup",0xFF93BBFF),
+    Tool("Cập nhật","ota",0xFF93BBFF),
     Tool("Giao diện","settings",0xFFC4CFFA),Tool("Màn hình chính","home",0xFFB5FB72),
-    Tool("Pin và màn hình","battery",0xFFFFD486)
+    Tool("Màn hình khóa","lock",0xFFBCAAFA),
+    Tool("Sức khỏe mạng","pulse",0xFF73DFEC,true),Tool("Wi-Fi","wifi",0xFF73DFEC,true),
+    Tool("Dữ liệu SIM","sim",0xFFFFC677,true),Tool("Định tuyến","route",0xFF75D9B1,true),
+    Tool("VPN","shield",0xFFBCAAFA,true),Tool("TTL máy khách","ttl",0xFF75D9B1,true),
+    Tool("Thiết bị","pc",0xFF93BBFF,true),Tool("Mã QR","qr",0xFFF4F5FF,true),
+    Tool("Đo tốc độ","speed",0xFFBBF882,true),
+    Tool("Giới thiệu","about",0xFF93BBFF),Tool("Mời cà phê","coffee",0xFFFFC677)
 )
 
 private fun Context.entries():List<Entry>{

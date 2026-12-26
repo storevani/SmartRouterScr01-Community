@@ -35,7 +35,7 @@ internal fun seasonalPalette(style: Season, night: Boolean, classic: ColorScheme
     val ink = if (pine) tone(0xFF0F2D45,0xFFF0F8FF) else tone(0xFF511526,0xFFFFF4E3)
     val subtle = if (pine) tone(0xFF455F75,0xFFB5CFE2) else tone(0xFF7A4842,0xFFF0C3B1)
     val main = if (pine) tone(0xFF075C83,0xFF97E6FF) else tone(0xFFA1122E,0xFFFFD279)
-    val second = if (pine) tone(0xFFB22E3B,0xFFFFBE8C) else tone(0xFF935106,0xFFFFA29E)
+    val second = if (pine) tone(0xFF6B4BA3,0xFFFFBE8C) else tone(0xFF935106,0xFFD3C0FF)
     val tint = if (pine) tone(0xFFD8EBFA,0xFF173954) else tone(0xFFFFE1BD,0xFF661A2D)
     val contrast = if (night) bg else Color.White
     return classic.copy(primary=main, onPrimary=contrast, primaryContainer=tint, onPrimaryContainer=ink,
@@ -47,8 +47,18 @@ internal fun seasonalPalette(style: Season, night: Boolean, classic: ColorScheme
 }
 
 @Composable
-internal fun ThemePicker(mode:Int, select:(Int)->Unit, close:()->Unit) {
-    RouterToolDialog("Giao diện",close) { ThemeOptions(mode,select) }
+internal fun ThemePicker(mode:Int, motion:Boolean, move:(Boolean)->Unit, select:(Int)->Unit, close:()->Unit) {
+    RouterToolDialog("Giao diện",close) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Label("Hiệu ứng chuyển động",15,bold=true)
+                Text("Ảnh Noel và Tết chuyển động ${MOTION_SECONDS.toInt()} giây khi mở Tổng quan rồi dừng.",
+                    style=MaterialTheme.typography.bodySmall,color=muted)
+            }
+            Switch(motion,move,Modifier.semantics { contentDescription="Hiệu ứng chuyển động" })
+        }
+        ThemeOptions(mode,select)
+    }
 }
 
 @Composable

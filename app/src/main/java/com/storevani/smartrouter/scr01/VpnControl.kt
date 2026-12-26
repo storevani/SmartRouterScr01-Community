@@ -235,7 +235,7 @@ private fun VpnCard(provider:VpnProvider) {
     }
     Panel(Modifier.fillMaxWidth()) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Symbol("shield",if(provider===Tailscale)accent else violet)
+            Symbol("shield",accent)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)){
                 Label(provider.name,16,bold=true)
@@ -249,11 +249,11 @@ private fun VpnCard(provider:VpnProvider) {
         if(ShareSession.busy && checked) Text("Tắt chia sẻ định tuyến trước khi ngắt VPN.",color=muted)
         if(state==TunnelState.MISSING && provider===Tailscale) {
             TextButton(onClick={context.launchApp(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                android.net.Uri.parse("https://tailscale.com/download/android")))}) { Text("Tải Tailscale ↗") }
+                android.net.Uri.parse("https://tailscale.com/download/android")))}) { Outside("Tải Tailscale") }
         } else if(state!=TunnelState.MISSING) {
             TextButton(enabled=!networkMutationBusy && state!=TunnelState.OTHER && !conflict,
                 onClick={context.launchApp(context.packageManager.getLaunchIntentForPackage(provider.packageName))}) {
-                Text("Mở ${provider.name} ↗")
+                Outside("Mở ${provider.name}")
             }
         }
     }

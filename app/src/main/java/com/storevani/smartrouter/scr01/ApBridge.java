@@ -132,6 +132,38 @@ public final class ApBridge {
             java.util.Objects.equals(get(value,"getPassphrase"),get(actual,"getPassphrase")));
     }
 
+    /** At boot the firmware asks "indoors or outdoors" whenever the saved config allows 5 GHz, and saves 2.4 GHz after
+     * 30 seconds without an answer. Saving 2.4 GHz while 5 GHz is on air lets the next boot start without asking. */
+    private void rest() throws Exception {
+        Object saved = read();
+        if ((int)get(saved,"getBand") == 1) return;
+        Object b = builder.getConstructor(config).newInstance(saved);
+        builder.getMethod("setBand",int.class).invoke(b,1);
+        write(builder.getMethod("build").invoke(b));
+    }
+
+    /** Starts the hotspot, or moves a running one, on a fixed 5 GHz channel. Any failure starts it with 2.4 GHz. */
+    private void five(int channel) throws Exception {
+        require(channel == 36 || channel == 149);
+        Object saved = read();
+        Object b = builder.getConstructor(config).newInstance(saved);
+        builder.getMethod("setChannel",int.class,int.class).invoke(b,channel,2);
+        Object next = builder.getMethod("build").invoke(b);
+        boolean done = false;
+        try {
+            power(false);
+            write(next);
+            power(true);
+            done = true;
+        } finally {
+            if (!done) {
+                if (!reached(false)) try { power(false); } catch (Exception ignored) { }
+                rest();
+                power(true);
+            } else rest();
+        }
+    }
+
     private static void reply(String value) {
         System.out.println("SCR|" + value);
         System.out.flush();
@@ -188,12 +220,15 @@ public final class ApBridge {
         reply("QUICK_STATE|" + hotspot + "|" + data);
     }
 
-    private void quickChange(String request) throws Exception {
+    private void quickChange(String request, int channel) throws Exception {
         boolean on = request.endsWith("_ON");
         if (request.startsWith("QUICK_WIFI_")) {
             String state = quickHotspotState();
             require(!state.equals("UNKNOWN"));
-            if (state.equals("ON") != on) power(on);
+            if (state.equals("ON") != on) {
+                if (on && channel != 0) five(channel);
+                else power(on);
+            }
             require(reached(on));
         } else {
             if (mobileState() != on) setMobile(on);
@@ -227,11 +262,24 @@ public final class ApBridge {
                 quickRead();
                 return;
             case "QUICK_WIFI_ON":
+                require(args.length <= 2);
+                quickChange(args[0],args.length == 2 ? Integer.parseInt(args[1]) : 0);
+                return;
             case "QUICK_WIFI_OFF":
             case "QUICK_DATA_ON":
             case "QUICK_DATA_OFF":
                 require(args.length == 1);
-                quickChange(args[0]);
+                quickChange(args[0],0);
+                return;
+            case "BAND_REST":
+                require(args.length == 1);
+                rest();
+                reply("QUICK_OK");
+                return;
+            case "BAND_FIVE":
+                require(args.length == 2 && reached(true));
+                five(Integer.parseInt(args[1]));
+                reply("QUICK_OK");
                 return;
         }
         if (args[0].equals("DATA_ON") || args[0].equals("DATA_OFF")) {
@@ -295,6 +343,8 @@ public final class ApBridge {
         boolean check = args[0].equals("CHECK");
         boolean edit = check || args[0].equals("SAVE");
         require(edit || args[0].equals(on ? "OFF" : "ON"));
+        require(edit || args.length == 1 || (!on && args.length == 2));
+        int channel = !edit && args.length == 2 ? Integer.parseInt(args[1]) : 0;
         Object next = edit ? updated(old,args) : old;
         // Check platform API availability before interrupting an active AP.
         tether.getClass().getMethod("startTethering", int.class, Executor.class, callback);
@@ -311,7 +361,8 @@ public final class ApBridge {
             if (on) power(false);
             if (edit) write(next);
             boolean target = edit ? on : !on;
-            if (target) power(true);
+            if (channel != 0) five(channel);
+            else if (target) power(true);
             require(reached(target));
             keep = confirm(input) && reached(target);
         } catch (Exception e) {
@@ -331,6 +382,8 @@ public final class ApBridge {
                 }
             }
         }
+        // The app remembers the 5 GHz choice and applies it again after a restart.
+        if (keep && edit) try { rest(); } catch (Exception ignored) { }
         reply(keep ? "SAVED" : failed ? "REJECTED" : "RESTORED");
     }
 
