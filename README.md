@@ -152,6 +152,8 @@ Khi bật chia sẻ, **mọi máy** đang nối Wi-Fi đều vào được mạn
 
 **Ngay trên SCR01:** vào **Ứng dụng → Cập nhật**. Có bản mới thì bấm **Tải bản cập nhật**, rồi **Cài đặt**. Lần đầu Android hỏi quyền cài ứng dụng, bạn bật cho Smart Router là được. Mất mạng giữa chừng vẫn tải tiếp được.
 
+<p align="center"><img src="images/update.jpg" width="31%" alt="Mục Cập nhật trên SCR01 báo có bản mới"></p>
+
 **Bằng máy tính:** mở **Cập nhật** trong Toolbox. Toolbox tự kiểm tra bản mới của chính nó và của Smart Router.
 
 ![Trang Cập nhật trong Toolbox](images/toolbox-update.png)
