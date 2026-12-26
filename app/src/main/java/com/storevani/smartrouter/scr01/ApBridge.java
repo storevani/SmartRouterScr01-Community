@@ -99,12 +99,15 @@ public final class ApBridge {
         require(args.length == 9 && details(old).equals(decode(args[1])));
         String ssid = decode(args[2]);
         String pass = decode(args[3]);
+        // 1 and 3 leave the channel to the firmware. 36 and 149 are fixed 5 GHz channels: without a
+        // channel this firmware adds 2.4 GHz to every 5 GHz request and then always picks 2.4 GHz.
         int band = Integer.parseInt(args[4]);
+        boolean fixed = band == 36 || band == 149;
         int limit = Integer.parseInt(args[6]);
         int security = Integer.parseInt(args[7]);
         int original = (int)get(old,"getSecurityType");
         require(!ssid.trim().isEmpty() && ssid.getBytes(StandardCharsets.UTF_8).length <= 32 &&
-            !ssid.matches("(?s).*\\p{Cntrl}.*") && band >= 1 && band <= 3 && limit >= 0 && limit <= 10);
+            !ssid.matches("(?s).*\\p{Cntrl}.*") && (band == 1 || band == 3 || fixed || band == (int)get(old,"getBand")) && limit >= 0 && limit <= 10);
         require(args[5].equals("true") || args[5].equals("false"));
         require(security >= 1 && security <= 3 && (security == original || !pass.isEmpty()));
         Object b = builder.getConstructor(config).newInstance(old);
@@ -113,7 +116,8 @@ public final class ApBridge {
             require(pass.matches("[ -~]{8,63}"));
             builder.getMethod("setPassphrase", String.class, int.class).invoke(b,pass,security);
         }
-        if (band != (int)get(old,"getBand")) builder.getMethod("setBand",int.class).invoke(b,band);
+        if (fixed) builder.getMethod("setChannel",int.class,int.class).invoke(b,band,2);
+        else if (band != (int)get(old,"getBand")) builder.getMethod("setBand",int.class).invoke(b,band);
         builder.getMethod("setHiddenSsid",boolean.class).invoke(b, Boolean.parseBoolean(args[5]));
         require(args[8].equals("true") || args[8].equals("false"));
         builder.getMethod("setAutoShutdownEnabled",boolean.class).invoke(b,Boolean.parseBoolean(args[8]));

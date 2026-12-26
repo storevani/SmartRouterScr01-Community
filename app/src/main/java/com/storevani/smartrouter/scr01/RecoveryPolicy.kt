@@ -1,14 +1,14 @@
 package com.storevani.smartrouter.scr01
 
 internal enum class Link { UNKNOWN, ABSENT, WAITING, CAPTIVE, ONLINE }
-internal enum class Repair { NONE, CELLULAR, NETBIRD }
+internal enum class Repair { NONE, CELLULAR, VPN }
 internal val retrySeconds = listOf(5, 15, 30, 60, 120)
 
 internal fun repairFor(link: Link, dataEnabled: Boolean?, internet: Boolean, vpn: Boolean,
                        tunnel: TunnelState, busy: Boolean): Repair = when {
     busy || dataEnabled != true -> Repair.NONE
     internet && link in setOf(Link.ABSENT, Link.WAITING) -> Repair.CELLULAR
-    vpn && link == Link.ONLINE && tunnel == TunnelState.OFF -> Repair.NETBIRD
+    vpn && link == Link.ONLINE && tunnel == TunnelState.OFF -> Repair.VPN
     else -> Repair.NONE
 }
 

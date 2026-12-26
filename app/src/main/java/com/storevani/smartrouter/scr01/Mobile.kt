@@ -1,6 +1,5 @@
 package com.storevani.smartrouter.scr01
 
-import android.net.TrafficStats
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,8 +26,7 @@ internal fun MobileDialog(info: DeviceInfo, close: () -> Unit) {
     val prefs = remember { context.getSharedPreferences("usage",0) }
     var goal by remember { mutableIntStateOf(prefs.getInt("target",0)) }
     var value by remember { mutableStateOf(if(goal==0) "" else goal.toString()) }
-    val rx=TrafficStats.getMobileRxBytes()
-    val tx=TrafficStats.getMobileTxBytes()
+    val (rx,tx)=MobileBytes.read()
     val used=if(rx>=0 && tx>=0) (rx+tx)/1e9 else null
     val minutes=SystemClock.elapsedRealtime()/60000
     val change=ApChange
@@ -49,25 +47,18 @@ internal fun MobileDialog(info: DeviceInfo, close: () -> Unit) {
         }
     }
     RouterToolDialog("Dữ liệu di động",{
-        if(change.mobile) { change.decide(false); change.clear() }
+        if(change.mobile) change.clear()
         close()
     }) {
         when(phase){
             "WORK"->Text("Đang kiểm tra dữ liệu di động…")
-            "FINISHING"->Text(change.finishingMessage)
             "WAIT_RECOVERY"->Text("Quá thời gian chờ. SCR01 có thể đang tự khôi phục. Hãy kiểm tra dữ liệu di động trong giao diện Samsung.")
-            "PENDING"->{
-                Text("Giữ thay đổi? Tự khôi phục sau ${change.seconds} giây.")
-                Button(onClick={change.decide(true)}){Text("Giữ thay đổi")}
-                OutlinedButton(onClick={change.decide(false)}){Text("Khôi phục ngay")}
-            }
             ""->if (confirm){
                 Text(if (data==true) "Tắt dữ liệu SIM sẽ ngắt Internet của các máy dùng điểm phát." else "Bật dữ liệu SIM có thể phát sinh phí nhà mạng.")
-                Text("Xác nhận lại trong 55 giây để giữ thay đổi.")
                 Button(onClick={
                     change.start(context,if(data==true)"DATA_OFF" else "DATA_ON")
                     confirm=false
-                },enabled=data!=null && !ShareSession.busy && !change.inFlight && !vpnTransitionBusy){Text("Áp dụng thử")}
+                },enabled=data!=null && !ShareSession.busy && !change.inFlight && !vpnTransitionBusy){Text("Xác nhận")}
                 TextButton(onClick={confirm=false}){Text("Hủy")}
             }else{
                 if(ShareSession.busy) Text("Tắt chia sẻ VPN trước khi đổi dữ liệu SIM.")

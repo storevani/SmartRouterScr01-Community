@@ -118,7 +118,7 @@ internal object QuickNetworkSession {
     fun change(context: Context, kind: QuickNetwork, enabled: Boolean, confirmedHotspotOff: Boolean = false) {
         if (!quickCanChange(locked, status.enabled(kind), enabled)) return
         val app = context.applicationContext
-        if (kind == QuickNetwork.MOBILE && !enabled && Recovery.enabled) Recovery.set(app,false,false)
+        if (kind == QuickNetwork.MOBILE && !enabled && Recovery.enabled) Recovery.set(app,false,null)
         pending = kind
         ++refreshToken
         notice = null

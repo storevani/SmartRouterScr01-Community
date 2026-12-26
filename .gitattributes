@@ -1,0 +1,6 @@
+* text=auto
+*.sh text eol=lf
+modules/** text eol=lf
+*.png binary
+*.jpg binary
+app/src/main/res/raw/ttl_loader binary

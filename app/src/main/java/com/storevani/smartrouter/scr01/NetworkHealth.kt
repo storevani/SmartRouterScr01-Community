@@ -66,7 +66,7 @@ private fun MetricPair(title:String,value:String,other:String,second:String) {
 }
 
 @Composable
-internal fun NetworkHealth(info:DeviceInfo,speedBusy:Boolean,journal:()->Unit,close:()->Unit) {
+internal fun NetworkHealth(info:DeviceInfo,speedBusy:Boolean,open:(String)->Unit,close:()->Unit) {
     var samples by remember { mutableStateOf(emptyList<Double?>()) }
     var job by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf("") }
@@ -133,6 +133,8 @@ internal fun NetworkHealth(info:DeviceInfo,speedBusy:Boolean,journal:()->Unit,cl
             MetricPair("P95",ms(stats.p95),"Mất gói","${stats.lost}/${stats.sent}")
             Text("Jitter là chênh lệch trung bình giữa hai lần phản hồi liên tiếp. Cột đỏ là gói thiếu hồi âm.",style=MaterialTheme.typography.bodySmall,color=muted)
         }
-        TextButton(onClick=journal,enabled=!busy) {Text("Xem nhật ký sự kiện")}
+        HorizontalDivider()
+        RoutingReport()
+        TextButton(onClick={open("journal")},enabled=!busy) {Text("Xem nhật ký sự kiện")}
     }
 }

@@ -26,6 +26,7 @@ internal object HealthLog {
     private val clock = DateTimeFormatter.ofPattern("HH:mm")
     private var lastSample = -1L
     private var previous: DeviceInfo? = null
+    private val stableBand = StableBand()
     val events = mutableStateListOf<String>()
     val samples = mutableStateListOf<String>()
 
@@ -37,9 +38,10 @@ internal object HealthLog {
 
     fun record(info: DeviceInfo) {
         val old = previous
-        val band = info.placementSignal?.band
-        if (band != null && old?.placementSignal?.band != band)
-            event("Mẫu sóng · $band",LogGroup.RADIO)
+        val now = SystemClock.elapsedRealtime()
+        info.placementSignal?.band?.let { stableBand.sample(it,now) }?.let {
+            event("Mẫu sóng · $it",LogGroup.RADIO)
+        }
         if (info.low && old?.low != true) event("Pin yếu")
         if (info.hot && old?.hot != true) event("Hệ thống báo nóng")
         if (old?.hot == true && !info.hot) event("Đã hết cảnh báo nhiệt")
@@ -47,7 +49,6 @@ internal object HealthLog {
         if (old != null && info.vpn != old.vpn && info.vpn != null)
             event(if (info.vpn) "VPN đang hoạt động" else "Đã mất kết nối VPN",LogGroup.NETWORK)
         previous = info
-        val now = SystemClock.elapsedRealtime()
         if (lastSample < 0 || now - lastSample >= 60_000) {
             samples.add(0, LocalTime.now(zone).format(clock) + "  ·  " + info.battery + "  ·  " + info.temperature)
             if (samples.size > 60) samples.removeAt(samples.lastIndex)

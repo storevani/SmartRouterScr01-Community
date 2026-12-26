@@ -55,10 +55,7 @@ internal fun HotspotToolsDialog(clients: Boolean, open: (String) -> Unit, close:
     val change = ApChange
     val phase = if (change.mobile) "" else change.phase
     val dismiss = {
-        if (!change.mobile) {
-            change.decide(false)
-            change.clear()
-        }
+        if (!change.mobile) change.clear()
         close()
     }
     DisposableEffect(life) {
@@ -95,19 +92,12 @@ internal fun HotspotToolsDialog(clients: Boolean, open: (String) -> Unit, close:
                     verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     when {
                         phase=="WORK" -> { LinearProgressIndicator(); Text("Đang áp dụng và kiểm tra điểm phát…") }
-                        phase=="FINISHING" -> { LinearProgressIndicator(); Text(change.finishingMessage) }
                         phase=="WAIT_RECOVERY" -> Text("Quá thời gian chờ. SCR01 có thể vẫn đang tự khôi phục. Chưa thể xác nhận kết quả; kiểm tra trong giao diện Samsung nếu tiếp tục chờ lâu.")
-                        phase=="PENDING" -> {
-                            Text("Kiểm tra kết nối rồi xác nhận trên SCR01. Tự khôi phục sau ${change.seconds} giây.")
-                            Button(onClick={change.decide(true)}) {Text("Giữ thay đổi")}
-                            OutlinedButton(onClick={change.decide(false)}) {Text("Khôi phục ngay")}
-                        }
                         phase.isNotEmpty() -> {
                             Text(when(phase){
                                 "SAVED"->"Đã lưu thay đổi."
                                 "RESTORED"->"Đã khôi phục cấu hình trước."
                                 "REJECTED"->"Không áp dụng được. Đã khôi phục cấu hình trước."
-                                "CHECKED"->"Đã kiểm tra cấu hình, không thay đổi điểm phát."
                                 "UNKNOWN"->change.readbackMessage
                                 "RECOVERY"->"Khôi phục không thành công. Kiểm tra điểm phát trong giao diện gốc."
                                 else->"Không xác minh được thay đổi. Hãy kiểm tra lại điểm phát và quyền root."
@@ -120,14 +110,14 @@ internal fun HotspotToolsDialog(clients: Boolean, open: (String) -> Unit, close:
                                 "OFF" -> "Tắt điểm phát Wi-Fi?"
                                 else -> "Áp dụng cấu hình Wi-Fi mới?"
                             })
-                            Text("Các máy dùng Wi-Fi có thể mất kết nối. Cần xác nhận lần nữa tại đây trong vòng 55 giây để giữ thay đổi.")
+                            Text("Áp dụng và lưu ngay. Các máy dùng Wi-Fi sẽ mất kết nối vài giây. Nếu không áp dụng được, cấu hình cũ tự trở lại.")
                             Button(onClick={
                                 if(!ShareSession.busy && !change.inFlight && !vpnTransitionBusy) {
                                     change.start(context,request)
                                     request=""
                                     edit=false
                                 }
-                            },enabled=!ShareSession.busy && !change.inFlight && !vpnTransitionBusy){Text("Áp dụng thử")}
+                            },enabled=!ShareSession.busy && !change.inFlight && !vpnTransitionBusy){Text("Xác nhận")}
                             TextButton(onClick={request="";edit=false}){Text("Hủy")}
                         }
                         loading -> {LinearProgressIndicator(); Text("Đang đọc từ SCR01…")}
@@ -144,6 +134,6 @@ internal fun HotspotToolsDialog(clients: Boolean, open: (String) -> Unit, close:
                         }
                     }
                 }
-            },confirmButton={TextButton(onClick=dismiss){ Text(if(!change.mobile && change.closeRequestsUndo) "Đóng và hoàn tác" else "Đóng") }})
+            },confirmButton={TextButton(onClick=dismiss){ Text("Đóng") }})
     }
 }

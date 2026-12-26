@@ -31,7 +31,7 @@ partial class Device {
         string tmp=path+"."+Guid.NewGuid().ToString("N");
         try {
             var req=(HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent="SCR01-Toolbox/0.5"; req.Timeout=30000; req.ReadWriteTimeout=30000;
+            req.UserAgent="SCR01-Toolbox/0.6"; req.Timeout=30000; req.ReadWriteTimeout=30000;
             using(var res=(HttpWebResponse)req.GetResponse()) {
                 Check(res.ResponseUri.Scheme=="https","Liên kết không an toàn.");
                 using(var src=res.GetResponseStream())
@@ -66,9 +66,12 @@ partial class Device {
         return "ADB đã sẵn sàng. Tiếp theo, kết nối SCR01 bằng cáp dữ liệu.";
     }
     internal static void Extract(string path) {
-        using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream("Router.apk"))
+        Extract("Router.apk",path,BuildInfo.Hash);
+    }
+    static void Extract(string resource,string path,string hash) {
+        using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
         using(var dst=new FileStream(path,FileMode.CreateNew)) src.CopyTo(dst);
-        Check(Valid(path,BuildInfo.Hash),"APK tích hợp không khớp. Tải lại bộ cài.");
+        Check(Valid(path,hash),"Tệp tích hợp không khớp. Tải lại bộ cài.");
     }
     string Vpn(int choice) {
         if(choice==1)

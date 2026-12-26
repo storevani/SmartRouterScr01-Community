@@ -22,7 +22,7 @@ class RecoveryPolicyTest {
 
     @Test fun vpnRequiresValidatedInternetAndFreeTunnel() {
         for (state in TunnelState.entries) {
-            val expected = if(state==TunnelState.OFF) Repair.NETBIRD else Repair.NONE
+            val expected = if(state==TunnelState.OFF) Repair.VPN else Repair.NONE
             assertEquals(expected,repairFor(Link.ONLINE,true,false,true,state,false))
         }
         assertEquals(listOf(5,15,30,60,120),retrySeconds)

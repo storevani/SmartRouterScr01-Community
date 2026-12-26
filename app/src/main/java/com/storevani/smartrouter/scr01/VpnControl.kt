@@ -111,7 +111,7 @@ internal object Tailscale : VpnProvider {
     override suspend fun change(context:Context,connect:Boolean,allowed:()->Boolean):Boolean {
         val current=state()
         if(!allowed()) return false
-        return request(context,current,connect,ShareSession.busy || ApChange.inFlight,Recovery.vpn)
+        return request(context,current,connect,ShareSession.busy || ApChange.inFlight,Recovery.vpn===NetBird)
     }
 
     internal fun request(context:Context,current:TunnelState,connect:Boolean,busy:Boolean,maintainBird:Boolean):Boolean {
@@ -146,6 +146,13 @@ internal object NetBird : VpnProvider {
     }
 }
 
+/** One VPN is kept at a time, and never one that would push out a running tunnel of the other. */
+internal fun canMaintain(provider:VpnProvider,kept:VpnProvider?,seen:VpnSnapshot):Boolean {
+    val other=if(provider===NetBird) Tailscale else NetBird
+    return kept==null && seen[provider]!=TunnelState.MISSING &&
+        seen[other] !in setOf(TunnelState.ACTIVE,TunnelState.STARTING)
+}
+
 internal fun canToggle(state:TunnelState, busy:Boolean)=!busy &&
     state in setOf(TunnelState.OFF,TunnelState.ACTIVE,TunnelState.STARTING)
 
@@ -170,8 +177,8 @@ internal object VpnSession {
     }
 
     fun switch(context:Context,provider:VpnProvider,connect:Boolean,token:Int?=null) {
-        if(networkMutationBusy || (provider===Tailscale && connect && Recovery.vpn)) return
-        if (!connect && provider===NetBird && Recovery.vpn) Recovery.set(context,Recovery.internet,false)
+        if(networkMutationBusy || (connect && Recovery.vpn.let { it!=null && it!==provider })) return
+        if (!connect && provider===Recovery.vpn) Recovery.set(context,Recovery.internet,null)
         busy=true
         generation++
         messages[provider]=if(connect)"Đang kết nối…" else "Đang ngắt…"
@@ -179,7 +186,7 @@ internal object VpnSession {
             try {
                 val target=if(connect)TunnelState.ACTIVE else TunnelState.OFF
                 val sent=provider.change(context,connect) {
-                    token == null || (token == Recovery.generation && Recovery.vpn && Cellular.state == Link.ONLINE)
+                    token == null || (token == Recovery.generation && Recovery.vpn===provider && Cellular.state == Link.ONLINE)
                 }
                 for(i in 0 until (if(sent)16 else 1)) {
                     if(sent) delay(800)
@@ -220,10 +227,10 @@ private fun VpnCard(provider:VpnProvider) {
     val session=VpnSession
     val state=session.observed[provider]
     val checked=state==TunnelState.ACTIVE || state==TunnelState.STARTING
-    val conflict=provider===Tailscale && Recovery.vpn && !checked
+    val conflict=Recovery.vpn.let { it!=null && it!==provider } && !checked
     val description=when {
         state==TunnelState.SETUP -> "Mở ${provider.name} để đăng nhập và cấp quyền VPN."
-        state==TunnelState.OFF && conflict -> "Tắt Duy trì NetBird trước khi bật Tailscale."
+        state==TunnelState.OFF && conflict -> "Tắt Duy trì ${Recovery.vpn?.name} trước khi bật ${provider.name}."
         else -> state.description
     }
     Panel(Modifier.fillMaxWidth()) {

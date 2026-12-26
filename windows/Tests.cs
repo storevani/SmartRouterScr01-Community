@@ -75,6 +75,59 @@ static class Tests {
             if(LocalApk.Supported("x.y;another") || LocalApk.Supported("com.scr01.scroot"))return 22;
             d.Fixture=rootFixture;
         } finally {if(File.Exists(apk))File.Delete(apk);}
-        return 0;
+        var ready=d.Fixture;
+        try {return Sms(d,before);} finally {d.Fixture=ready;}
+    }
+    static int Sms(Device d,Func<string,string> before) {
+        var installed=new System.Collections.Generic.Dictionary<string,string>();
+        string firmware="OTHER",extra="",domain="DENIED",flag="";
+        int pushes=0,reboots=0;
+        d.Fixture=cmd=>{
+            if(cmd.EndsWith(".incremental"))return firmware;
+            if(cmd.EndsWith("sys.boot_completed"))return "1";
+            if(cmd.EndsWith("gsm.sim.state"))return "LOADED,ABSENT";
+            if(cmd.Contains("command -v su"))return "FOUND";
+            if(cmd.Contains("id -u"))return "0";
+            if(cmd.Contains("[ -x "))return "YES";
+            if(cmd.Contains("ls /data/adb/modules'"))return "meta-overlayfs\n"+extra+string.Join("\n",installed.Keys);
+            if(cmd.Contains("module.prop")) {
+                foreach(var pair in installed)if(cmd.Contains("/"+pair.Key+"/"))return "id="+pair.Key+"\nversion="+pair.Value+"\n\napply.sh\n"+flag;
+                return "";
+            }
+            if(cmd.Contains(" push ")) {pushes++;return "";}
+            if(cmd.Contains("sha256sum"))return (cmd.Contains("cs_domain")?BuildInfo.DomainHash:BuildInfo.ViettelHash).ToLowerInvariant()+"  x";
+            if(cmd.Contains(" module install ")) {
+                installed[cmd.Contains("cs_domain")?"scr01_cs_domain":"scr01_viettel_sms"]=cmd.Contains("cs_domain")?BuildInfo.DomainVersion:BuildInfo.ViettelVersion;
+                return "- Module installed successfully!";
+            }
+            if(cmd.Contains("rm -f"))return "";
+            if(cmd.EndsWith(" reboot")) {reboots++;return "";}
+            if(cmd.Contains("telephony.registry"))return "domain=CS transportType=WWAN registrationState="+domain+" domain=PS transportType=WWAN registrationState=HOME";
+            return before(cmd);
+        };
+        try {d.InstallSms();return 23;} catch(InvalidOperationException) {}
+        try {d.RebootSms();return 24;} catch(InvalidOperationException) {}
+        if(pushes!=0 || reboots!=0)return 25;
+        firmware="SCR01KDU1AVK2"; extra="SCR01_SMS_Enable\n";
+        installed["scr01_sms_receive"]="0.1.8";
+        try {d.InstallSms();return 26;} catch(InvalidOperationException) {}
+        if(pushes!=0)return 27;
+        extra="";
+        try {d.SmsStatus();return 28;} catch(InvalidOperationException) {}
+        d.InstallSms();
+        if(pushes!=2 || installed.Count!=3 || installed["scr01_sms_receive"]!="0.1.8")return 29;
+        d.InstallSms();
+        if(pushes!=2)return 30;
+        installed["scr01_cs_domain"]="99.0.0"; d.InstallSms();
+        if(pushes!=2)return 31;
+        installed["scr01_cs_domain"]="0.9.0"; d.InstallSms();
+        if(pushes!=3)return 32;
+        try {d.SmsStatus();return 33;} catch(InvalidOperationException) {}
+        domain="HOME"; flag="update";
+        try {d.SmsStatus();return 34;} catch(InvalidOperationException) {}
+        flag="";
+        d.SmsStatus();
+        d.RebootSms();
+        return reboots==1?0:35;
     }
 }

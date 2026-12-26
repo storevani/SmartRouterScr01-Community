@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.telephony.TelephonyManager
 import android.telephony.CellSignalStrengthLte
 import android.telephony.CellSignalStrengthNr
+import java.io.File
 import java.util.Locale
 
 val vietnamese = Locale.forLanguageTag("vi-VN")
@@ -46,7 +47,7 @@ internal fun Context.readInfo(serving: ServingRadio? = null): DeviceInfo {
     val temp = extra(BatteryManager.EXTRA_TEMPERATURE)
     val power = getSystemService(android.os.PowerManager::class.java)
     val thermal = runCatching { power.currentThermalStatus }.getOrNull()
-    val low = scale > 0 && level >= 0 && level * 100 <= 20 * scale && extra(BatteryManager.EXTRA_PLUGGED) <= 0
+    val low = scale > 0 && level >= 0 && level * 100 <= 20 * scale && !externalPower(extra(BatteryManager.EXTRA_PLUGGED), Guard.state)
     val hot = (thermal ?: 0) >= android.os.PowerManager.THERMAL_STATUS_MODERATE ||
         extra(BatteryManager.EXTRA_HEALTH) == BatteryManager.BATTERY_HEALTH_OVERHEAT
     val strength = runCatching { tel.signalStrength }.getOrNull()
@@ -54,6 +55,7 @@ internal fun Context.readInfo(serving: ServingRadio? = null): DeviceInfo {
     val nr = strength?.getCellSignalStrengths(CellSignalStrengthNr::class.java)?.firstOrNull()
     fun db(value: Int?, unit: String) = if (value == null || value == Int.MAX_VALUE) "N/A" else "$value $unit"
     fun amount(bytes: Long) = if (bytes < 0) "N/A" else String.format(vietnamese, "%.2f MB", bytes / 1e6)
+    val mobile = MobileBytes.read()
     val summary = serving?.summary(lte?.rsrp,nr?.ssRsrp,nr?.ssSinr)
     val lines = buildList {
         serving?.let {
@@ -76,12 +78,12 @@ internal fun Context.readInfo(serving: ServingRadio? = null): DeviceInfo {
         radio = serving?.label ?: "Đang xác minh",
         summary = summary ?: "Chưa rõ mạng đang phục vụ",
         signal = lines.joinToString("\n").ifBlank { "Không khả dụng" },
-        mobileRx = amount(TrafficStats.getMobileRxBytes()),
-        mobileTx = amount(TrafficStats.getMobileTxBytes()),
+        mobileRx = amount(mobile.rx),
+        mobileTx = amount(mobile.tx),
         carrier = runCatching { tel.networkOperatorName }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Không khả dụng",
         bars = strength?.level,
         battery = if (scale > 0 && level >= 0) "${level * 100 / scale}%" else "—",
-        plugged = extra(BatteryManager.EXTRA_PLUGGED) > 0,
+        plugged = externalPower(extra(BatteryManager.EXTRA_PLUGGED), Guard.state),
         charging = when (extra(BatteryManager.EXTRA_STATUS)) {
             BatteryManager.BATTERY_STATUS_CHARGING -> "Đang sạc"
             BatteryManager.BATTERY_STATUS_FULL -> "Đã đầy"
@@ -98,7 +100,28 @@ internal fun Context.readInfo(serving: ServingRadio? = null): DeviceInfo {
 data class Counters(val time: Long, val rx: Long, val tx: Long)
 data class Rate(val down: Float, val up: Float)
 
-fun counters() = Counters(SystemClock.elapsedRealtime(), TrafficStats.getMobileRxBytes(), TrafficStats.getMobileTxBytes())
+/** While the charge limit drains the battery Android reports no power, though the cable is plugged in. */
+internal fun externalPower(plugged: Int, guard: GuardState?) = plugged > 0 || guard?.drain == true
+
+internal data class ByteTotals(val rx: Long, val tx: Long)
+
+/** Totals of every mobile interface. Android 11 forwards IPv6 downloads of hotspot clients inside the kernel
+ * (BPF tethering), before the point where TrafficStats counts, so only the interface counters see them. */
+internal object MobileBytes {
+    private val names = Regex("(rmnet|ccmni)[0-9]+")
+    internal fun sum(root: File): ByteTotals? = runCatching {
+        val links = root.list().orEmpty().filter { it.matches(names) }
+        fun total(name: String) = links.sumOf { File(root,"$it/statistics/$name").readText().trim().toLong() }
+        if (links.isEmpty()) null else ByteTotals(total("rx_bytes"),total("tx_bytes"))
+    }.getOrNull()
+    private val root = File("/sys/class/net")
+    // Decided once. Switching sources between two samples would look like a jump in traffic.
+    val direct by lazy { sum(root) != null }
+    fun read(): ByteTotals = if (direct) sum(root) ?: ByteTotals(-1,-1)
+        else ByteTotals(TrafficStats.getMobileRxBytes(),TrafficStats.getMobileTxBytes())
+}
+
+fun counters(): Counters = MobileBytes.read().let { Counters(SystemClock.elapsedRealtime(), it.rx, it.tx) }
 
 fun measure(before: Counters, now: Counters): Rate? {
     val elapsed = now.time - before.time

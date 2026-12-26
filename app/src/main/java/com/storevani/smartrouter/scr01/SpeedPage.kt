@@ -103,6 +103,7 @@ internal fun SpeedPage(session: ProbeSession, hot: Boolean = false) {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Label("Trễ  ${result.latency.display()} ms", 13)
+                Label("Khi tải  ${result.loaded.display()} ms", 13)
                 Label("Jitter  ${result.jitter.display()} ms", 13)
             }
             Spacer(Modifier.height(10.dp))
@@ -113,8 +114,8 @@ internal fun SpeedPage(session: ProbeSession, hot: Boolean = false) {
     val controls: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(1, 8, 32).forEach { size ->
-                    FilterChip(selected = scale == size, enabled = !busy, onClick = { session.select(size) }, label = { Label("${probePlan(size).totalMiB} MiB", 13) })
+                probeScales.forEach { size ->
+                    FilterChip(selected = scale == size, enabled = !busy, onClick = { session.select(size) }, label = { Label(probePlan(size).name, 13) })
                 }
             }
             if (hot) Text("Máy đang nóng. Chờ nhiệt giảm trước khi bắt đầu đo.", color=MaterialTheme.colorScheme.error)
@@ -124,13 +125,12 @@ internal fun SpeedPage(session: ProbeSession, hot: Boolean = false) {
                 Text(when {
                     session.stopping -> "Đang dừng…"
                     busy -> "Dừng đo"
-                    else -> "Đo trên SCR01 · ${plan.totalMiB} MiB"
+                    else -> "Đo trên SCR01 · tối đa ${plan.totalMiB} MiB"
                 })
             }
-            Text("Tải xuống ${plan.downMiB} MiB và gửi ${plan.upMiB} MiB, chưa kể giao thức. Cloudflare nhận IP kết nối.",
+            Text("Mỗi chiều ${plan.seconds} giây. Dùng tối đa ${plan.downMiB} MiB tải xuống và ${plan.upMiB} MiB tải lên, mạng chậm dùng ít hơn. Cloudflare nhận IP kết nối.",
                 color = muted, fontSize = 12.sp, lineHeight = 16.sp)
-            Text(if (scale==1) "Mẫu ngắn một luồng, dễ bị ảnh hưởng bởi độ trễ. Chọn 24 hoặc 96 MiB để đo đa luồng."
-                else "Đo đồng thời, không tính thời gian thiết lập ban đầu. Gói 96 MiB phù hợp đường truyền nhanh.",
+            Text("Kết quả là tốc độ trung bình sau ${String.format(vietnamese,"%.1f",plan.warmMillis/1000.0)} giây khởi động. Máy khách đang dùng mạng sẽ làm kết quả thấp hơn.",
                 color=muted,fontSize=12.sp,lineHeight=16.sp)
             OutlinedButton(onClick={wifi=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){
                 Text("Đo qua Wi-Fi · Quét QR")

@@ -1,7 +1,6 @@
 package com.storevani.smartrouter.scr01
 
 import android.content.Context
-import android.net.TrafficStats
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.runtime.*
@@ -39,10 +38,12 @@ internal class DataHistory(context: Context) {
     fun sample(force: Boolean=false) {
         val elapsed = SystemClock.elapsedRealtime()
         val date = LocalDate.now(zone)
-        val old = readPoint()
+        // 1.5.0 moved to interface counters. The two totals cannot be compared, so start a new baseline.
+        val source = if (MobileBytes.direct) 1 else 0
+        val old = readPoint()?.takeIf { store.getInt("source",0) == source }
         if (!force && old?.date==date && sampled>=0 && elapsed-sampled < 60_000L) return
         sampled = elapsed
-        val point=UsagePoint(date,boot,elapsed,TrafficStats.getMobileRxBytes(),TrafficStats.getMobileTxBytes())
+        val point=MobileBytes.read().let { UsagePoint(date,boot,elapsed,it.rx,it.tx) }
         val delta=usageDelta(old,point)
         unavailable=delta==null
         if(delta!=null) {
@@ -54,6 +55,7 @@ internal class DataHistory(context: Context) {
             store.edit {
                 putLong("time",elapsed)
                 putInt("boot",boot)
+                putInt("source",source)
                 putLong("date",day)
                 putLong("rx",point.rx)
                 putLong("tx",point.tx)

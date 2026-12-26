@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
-import android.net.TrafficStats
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -119,6 +118,60 @@ private fun OverviewTraffic(info: DeviceInfo, samples: State<List<Rate>>, open: 
     }
 }
 
+internal data class StatusChip(val key: String, val label: String, val text: String, val good: Boolean?)
+
+/** good: true is on, false needs attention, null is off or not known yet. */
+internal fun statusChips(root: RootState, network: QuickNetworkStatus, vpn: Boolean?, link: Link): List<StatusChip> {
+    val unread = if (root == RootState.READY) "Đang đọc" else "Chờ root"
+    fun flag(value: Boolean?) = when (value) { true -> "Bật"; false -> "Tắt"; else -> unread }
+    val sim = when {
+        network.mobile == false -> "Tắt" to null
+        link == Link.ONLINE -> "Có mạng" to true
+        link == Link.UNKNOWN -> "Đang đọc" to null
+        else -> "Mất mạng" to false
+    }
+    return listOf(
+        StatusChip("health","Root",when (root) {
+            RootState.READY -> "Sẵn sàng"; RootState.WAITING -> "Đang chờ"; else -> "Lỗi"
+        },when (root) { RootState.READY -> true; RootState.WAITING -> null; else -> false }),
+        StatusChip("hotspot-tools","Điểm phát",flag(network.hotspot),network.hotspot?.takeIf { it }),
+        StatusChip("network","VPN",when (vpn) { true -> "Bật"; false -> "Tắt"; else -> "Chưa rõ" },vpn?.takeIf { it }),
+        StatusChip("mobile","SIM",sim.first,sim.second),
+    )
+}
+
+@Composable
+internal fun StatusStrip(root: RootState, network: QuickNetworkStatus, vpn: Boolean?, link: Link, open: (String) -> Unit) {
+    val context = LocalContext.current
+    val reason = rootReason(root)
+    Surface(Modifier.fillMaxWidth().testTag("overview-status"), shape = tile) {
+        Column(Modifier.padding(horizontal = 6.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                statusChips(root,network,vpn,link).forEach { chip ->
+                    val tint = when (chip.good) {
+                        true -> accent
+                        false -> MaterialTheme.colorScheme.error
+                        null -> muted
+                    }
+                    Column(Modifier.weight(1f).height(48.dp).clickable(role = Role.Button) { open(chip.key) }
+                        .semantics(mergeDescendants = true) {},
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Label(chip.label, 11, muted)
+                        Label(chip.text, 13, tint, true)
+                    }
+                }
+            }
+            if (reason != null) {
+                Row(Modifier.padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(reason, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 17.sp,
+                        color = if (root == RootState.WAITING) muted else MaterialTheme.colorScheme.error)
+                    if (!RootCheck.checking) TextButton(onClick = { RootCheck.start(context,true) }) { Text("Thử lại") }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun Overview(info:DeviceInfo, history:State<List<Rate>>, usage:UsageReport?, open:(String)->Unit) {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -171,8 +224,7 @@ internal fun Overview(info:DeviceInfo, history:State<List<Rate>>, usage:UsageRep
         if (status.hotspot != true) confirmHotspotOff = false
     }
     val bytes=remember(info.mobileRx,info.mobileTx) {
-        val rx=TrafficStats.getMobileRxBytes()
-        val tx=TrafficStats.getMobileTxBytes()
+        val (rx,tx)=MobileBytes.read()
         if(rx>=0 && tx>=0)rx+tx else null
     }
     OverviewContent(info,history,usage,status,network.radio,network.pending,network.locked,bytes,open) { kind, enabled ->
@@ -185,6 +237,8 @@ internal fun Overview(info:DeviceInfo, history:State<List<Rate>>, usage:UsageRep
 internal fun OverviewContent(info: DeviceInfo, history: State<List<Rate>>, usage: UsageReport?,
                             status: QuickNetworkStatus, radio:RadioStatus?, pending:QuickNetwork?,
                             locked:Boolean, bytes:Long?, open:(String)->Unit, change:(QuickNetwork,Boolean)->Unit) {
+    val root = RootCheck.status
+    val strip: @Composable ()->Unit = { StatusStrip(root,status,info.vpn,Cellular.state,open) }
     val wide=LocalWideMode.current
     val festive=LocalSeason.current!=Season.CLASSIC
     val links: @Composable ()->Unit = {
@@ -201,7 +255,7 @@ internal fun OverviewContent(info: DeviceInfo, history: State<List<Rate>>, usage
                         Symbol("wifi", accent)
                         Spacer(Modifier.height(6.dp))
                         Label("Điểm phát", 15, bold = true)
-                        Label(radio?.let { it.band+" · Kênh "+it.channel } ?: "Quản lý Wi-Fi", 12, muted)
+                        Label(radio?.let { it.band+" · Kênh "+it.channel } ?: if (root == RootState.READY) "Quản lý Wi-Fi" else "Chờ root", 12, muted)
                     }
                     DashboardSwitch(
                         label = "Điểm phát Wi-Fi",
@@ -275,10 +329,10 @@ internal fun OverviewContent(info: DeviceInfo, history: State<List<Rate>>, usage
     }
     val quick: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            listOf("qr" to "Mã QR", "route" to "VPN", "home" to "HOME").forEach { (icon,text) ->
-                Surface(onClick={open(when(icon){"home"->"launcher";"route"->"network";else->icon})},shape=tile,modifier=Modifier.weight(1f)){
+            listOf("qr" to "Mã QR", "home" to "HOME").forEach { (icon,text) ->
+                Surface(onClick={open(if(icon=="home") "launcher" else icon)},shape=tile,modifier=Modifier.weight(1f)){
                     Row(Modifier.height(48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
-                        Symbol(icon,if(icon=="route" && info.vpn==true)violet else accent,17)
+                        Symbol(icon,accent,17)
                         Label(" $text",13,bold=true)
                     }
                 }
@@ -292,6 +346,7 @@ internal fun OverviewContent(info: DeviceInfo, history: State<List<Rate>>, usage
             if(wide) Row(Modifier.fillMaxSize(),horizontalArrangement=gap) {
                 ArtShortcut(Modifier.fillMaxHeight().weight(.36f),open)
                 Column(Modifier.weight(.64f).verticalScroll(rememberScrollState()),verticalArrangement=gap) {
+                    strip()
                     FestivalTraffic(info,history,open)
                     links()
                     quick()
@@ -301,6 +356,7 @@ internal fun OverviewContent(info: DeviceInfo, history: State<List<Rate>>, usage
                 }
             } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=gap) {
                 ArtShortcut(Modifier.fillMaxWidth().height(space),open)
+                strip()
                 FestivalTraffic(info,history,open)
                 links()
                 quick()
@@ -312,9 +368,9 @@ internal fun OverviewContent(info: DeviceInfo, history: State<List<Rate>>, usage
         }
     } else if(wide) Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),horizontalArrangement=gap){
         Column(Modifier.weight(1.27f),verticalArrangement=gap){OverviewTraffic(info, history, open);plan()}
-        Column(Modifier.weight(1f),verticalArrangement=gap){links();quick();signal();HealthLine(info,open)}
+        Column(Modifier.weight(1f),verticalArrangement=gap){strip();links();quick();signal();HealthLine(info,open)}
     } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=gap){
-        Heading("Tổng quan");OverviewTraffic(info, history, open);links();quick();plan();signal();HealthLine(info,open)
+        Heading("Tổng quan");strip();OverviewTraffic(info, history, open);links();quick();plan();signal();HealthLine(info,open)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             TextButton(onClick={open("battery")}){Text(info.charging+" · "+info.temperature)}
             TextButton(onClick={open("theme")}){Text("Giao diện")}
@@ -344,24 +400,33 @@ private fun rootStatus():String {
 }
 
 @Composable
-fun Network(info:DeviceInfo,share:ShareSession,open:(String)->Unit){
-    val wide=LocalWideMode.current
+internal fun RoutingReport(){
     val scope=rememberCoroutineScope()
     var report by remember { mutableStateOf("Chưa xác minh tuyến máy khách.") }
     var loading by remember {mutableStateOf(false)}
+    Label("Định tuyến trên máy",16,bold=true)
+    Text(report,fontSize=13.sp,lineHeight=18.sp)
+    OutlinedButton(enabled=!loading,onClick={
+        loading=true
+        scope.launch {
+            report=withContext(Dispatchers.IO){runCatching {rootStatus()}.getOrDefault("Ứng dụng chưa được cấp root")}
+            loading=false
+        }
+    }){Text(if(loading)"Đang đọc…" else "Kiểm tra · chỉ đọc")}
+}
+
+@Composable
+fun Network(info:DeviceInfo,share:ShareSession,open:(String)->Unit){
+    val wide=LocalWideMode.current
     val left:@Composable ()->Unit={
         Panel(Modifier.fillMaxWidth()){
             Label("Kết nối trên SCR01",16,bold=true)
-                TextButton(onClick={open("pulse")}) { Symbol("pulse"); Text("  Sức khỏe mạng") }
             listOf(Triple("signal","Di động",info.radio),
-                Triple("wifi","Điểm phát","Quản lý"),Triple("pc","Thiết bị","Đang kết nối"),Triple("qr","Mã QR","Chia sẻ Wi-Fi")).forEachIndexed {i,(key,name,value)->
-                Row(Modifier.fillMaxWidth().height(43.dp).clickable {
-                    when(i){
-                        0->open("mobile")
-                        1->open("hotspot-tools")
-                        2->open("clients")
-                        else->open("qr")
-                    }
+                Triple("wifi","Điểm phát","Quản lý"),Triple("pc","Thiết bị","Đang kết nối"),Triple("qr","Mã QR","Chia sẻ Wi-Fi"),
+                Triple("ttl","TTL máy khách",if(Guard.config.ttl>0)"Đặt ${Guard.config.ttl}" else "Tắt"),
+                Triple("pulse","Sức khỏe mạng","Độ trễ, định tuyến")).forEach {(key,name,value)->
+                Row(Modifier.fillMaxWidth().height(48.dp).clickable {
+                    open(when(key){ "signal"->"mobile"; "wifi"->"hotspot-tools"; "pc"->"clients"; else->key })
                 },verticalAlignment=Alignment.CenterVertically){
                     Symbol(key,accent,18); Spacer(Modifier.width(8.dp)); Label(name,14,bold=true)
                     Spacer(Modifier.weight(1f)); Label(value,12,muted)
@@ -376,16 +441,6 @@ fun Network(info:DeviceInfo,share:ShareSession,open:(String)->Unit){
         Panel(Modifier.fillMaxWidth()){
             Label("Định tuyến",16,bold=true)
             ShareSwitch(share) { open("route") }
-            Spacer(Modifier.height(9.dp))
-            Text(report,fontSize=13.sp,lineHeight=18.sp)
-            Spacer(Modifier.height(8.dp))
-            Button(enabled=!loading,onClick={
-                loading=true
-                scope.launch {
-                    report=withContext(Dispatchers.IO){runCatching {rootStatus()}.getOrDefault("Ứng dụng chưa được cấp root")}
-                    loading=false
-                }
-            }){Text(if(loading)"Đang đọc…" else "Kiểm tra root · chỉ đọc")}
         }
         }
     }

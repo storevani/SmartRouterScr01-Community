@@ -1,0 +1,6 @@
+id=scr01_cs_domain
+name=SCR01 CS Domain
+version=1.0.0
+versionCode=1
+author=storevani
+description=Đặt SERVICE DOMAIN của modem là CS + PS mỗi lần khởi động để SCR01 (SCR01KDU1AVK2) nhận SMS. Không sửa phân vùng hay firmware.

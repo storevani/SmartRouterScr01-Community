@@ -66,7 +66,11 @@ internal class AccessPoint(val state: String, val raw: String) {
     val autoOff = fields[5].toBooleanStrict()
     val channel = fields[6].toInt()
     val on get() = state == "on"
+    /** Key in [bandChoices]. A 5 GHz network is only kept by this firmware together with its channel. */
+    val bandChoice = if (band == 2 && channel in bandChoices) channel else band
 }
+
+internal val bandChoices = mapOf(3 to "Tự động", 1 to "2,4 GHz", 36 to "5 GHz · kênh 36", 149 to "5 GHz · kênh 149")
 
 internal fun wifiValidation(name: String, password: String, limit: String, requirePassword: Boolean): String? = when {
     name.isBlank() || name.toByteArray().size > 32 || name.any { it.isISOControl() } -> "Tên Wi-Fi cần từ 1 đến 32 byte UTF-8 và không có ký tự điều khiển."
@@ -112,41 +116,27 @@ internal val networkMutationBusy: Boolean
 
 internal object ApChange {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var choice by mutableStateOf<TrialChoice?>(null)
-    private var deadline = 0L
     var mobile by mutableStateOf(false)
         private set
     var phase by mutableStateOf("")
         private set
-    var seconds by mutableIntStateOf(0)
-        private set
     var readback by mutableStateOf<Boolean?>(null)
         private set
-    val busy get() = phase in setOf("WORK", "PENDING", "FINISHING", "WAIT_RECOVERY")
+    val busy get() = phase in setOf("WORK", "WAIT_RECOVERY")
     val inFlight get() = busy || QuickNetworkSession.pending != null
-    val closeRequestsUndo get() = choice == null && phase in setOf("WORK", "PENDING")
-    val finishingMessage get() = if (choice == TrialChoice.KEEP) "Đang lưu và xác minh…" else "Đang khôi phục và xác minh…"
     val readbackMessage get() = when (readback) {
         true -> "Đọc lại: đang bật. Chưa xác minh được kết quả thao tác."
         false -> "Đọc lại: đang tắt. Chưa xác minh được kết quả thao tác."
         null -> "Chưa đọc được trạng thái. Hãy kiểm tra trong giao diện Samsung."
     }
 
-    fun decide(keep: Boolean) {
-        choice = latchTrialChoice(choice, phase, if (keep) TrialChoice.KEEP else TrialChoice.UNDO,
-            android.os.SystemClock.elapsedRealtime() < deadline)
-        if (choice != null && phase == "PENDING") phase = "FINISHING"
-    }
     fun clear() { if (!busy) phase = "" }
 
     fun start(context: Context, request: String) {
         if (networkMutationBusy) return
         val onMobile = request.startsWith("DATA_")
-        if (request == "DATA_OFF" && Recovery.enabled) Recovery.set(context,false,false)
+        if (request == "DATA_OFF" && Recovery.enabled) Recovery.set(context,false,null)
         mobile = onMobile
-        choice = null
-        deadline = 0L
-        seconds = 0
         readback = null
         phase = "WORK"
         val app = context.applicationContext
@@ -169,19 +159,11 @@ internal object ApChange {
                 }
                 withContext(Dispatchers.IO) { p.sendBridgeLine(request) }
                 val initial = awaitTrialReply(replies, 70_000)
-                if (initial != "PENDING") verifiedTrialResult(initial, null, request.substringBefore('|') == "CHECK") else {
-                    deadline = android.os.SystemClock.elapsedRealtime() + 55_000
-                    seconds = 55
-                    phase = if (choice == null) "PENDING" else "FINISHING"
-                    while (choice == null && p.isAlive && seconds > 0) {
-                        delay(200)
-                        seconds = ((deadline - android.os.SystemClock.elapsedRealtime() + 999) / 1000).toInt().coerceAtLeast(0)
-                    }
-                    val selected = choice ?: TrialChoice.UNDO
-                    choice = selected
-                    phase = "FINISHING"
-                    if (p.isAlive) withContext(Dispatchers.IO) { p.sendBridgeLine(selected.name) }
-                    verifiedTrialResult(awaitTrialReply(replies, 70_000), selected)
+                // The bridge reports PENDING once the new state is running. It still restores the old one
+                // by itself when applying fails or when this app dies before answering.
+                if (initial != "PENDING") verifiedTrialResult(initial, false) else {
+                    withContext(Dispatchers.IO) { p.sendBridgeLine("KEEP") }
+                    verifiedTrialResult(awaitTrialReply(replies, 70_000), true)
                 }
             } catch (_: Exception) {
                 null

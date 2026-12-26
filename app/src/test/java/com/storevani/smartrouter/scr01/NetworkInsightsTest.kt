@@ -63,4 +63,31 @@ class NetworkInsightsTest {
         assertEquals(2,appendEvent(rows,e.copy(at=300,group=LogGroup.DEVICE)).size)
         assertEquals(150,appendEvent(List(150){e},e.copy(at=5001)).size)
     }
+    @Test fun radioCannotCrowdOutJournal() {
+        val network=RouterEvent(1,LogGroup.NETWORK,"VPN")
+        var rows=listOf(network)
+        repeat(300) { rows=appendEvent(rows,RouterEvent(10_000L*(it+1),LogGroup.RADIO,"$it")) }
+        assertEquals(RADIO_EVENTS+1,rows.size)
+        assertEquals("299",rows.first().message)
+        assertEquals(network,rows.last())
+    }
+    @Test fun flappingBandIsNotReported() {
+        val bands=StableBand()
+        repeat(40) { assertNull(bands.sample(if(it%3==0) "5G" else "4G B3",it*15_000L)) }
+    }
+    @Test fun heldBandIsReportedOnce() {
+        val bands=StableBand()
+        val seen=(0..20).mapNotNull { bands.sample("5G",it*15_000L) }
+        assertEquals(listOf("5G"),seen)
+        assertNull(bands.sample("4G B3",315_000L))
+        assertNull(bands.sample("5G",330_000L))
+        assertNull(bands.sample("5G",400_000L))
+    }
+    @Test fun screenOffGapRestartsHold() {
+        val bands=StableBand()
+        assertNull(bands.sample("5G",0))
+        assertNull(bands.sample("5G",3_600_000))
+        assertNull(bands.sample("5G",3_630_000))
+        assertEquals("5G",bands.sample("5G",3_660_000))
+    }
 }

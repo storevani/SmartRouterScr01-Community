@@ -30,9 +30,9 @@ class DashboardTest {
     }
 
     @Test fun decimalMegabitsPerSecond() {
-        assertEquals(8.0, throughput(1000000, 1000000000L), 0.0001)
-        assertEquals(134.217728, throughput(16 * MiB, 1000000000L), 0.0001)
-        assertThrows(IllegalArgumentException::class.java) { throughput(1, 0) }
+        assertEquals(8.0, throughput(1000000L, 1000000000L), 0.0001)
+        assertEquals(134.217728, throughput(16L * MiB, 1000000000L), 0.0001)
+        assertThrows(IllegalArgumentException::class.java) { throughput(1L, 0L) }
     }
 
     @Test fun medianLatencyAndSequentialJitter() {

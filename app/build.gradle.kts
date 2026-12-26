@@ -10,8 +10,13 @@ android {
         applicationId = "com.storevani.smartrouter.scr01"
         minSdk = 30
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.3.1"
+        versionCode = 23
+        versionName = "1.5.0"
+    }
+    buildTypes.getByName("release") {
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
     buildFeatures { compose = true }
     compileOptions {

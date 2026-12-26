@@ -40,19 +40,35 @@ lanRoute() {
 lan=$(lanRoute)
 [ -n "$lan" ] && [ "$(echo "$lan" | wc -l)" = 1 ] || fail WIFI
 # Only specific RFC1918 and shared address space routes, never a VPN default.
+# Tailscale installs one route per peer. One 100.64.0.0/10 selector covers them all: the lookup
+# still uses the tunnel table, so an address without a peer route falls through to the next rule.
+# List peers one by one when a wider tunnel route (exit node) or the Wi-Fi range overlaps.
 routes() {
-    ip -4 route show table "$tun" | awk -v dev="$tun" -v lan="$lan" '
+    merge=0
+    [ "$pkg" = com.tailscale.ipn ] && merge=1
+    ip -4 route show table "$tun" | awk -v dev="$tun" -v lan="$lan" -v merge="$merge" '
         function num(s, a) {split(s,a,"[.]");return ((a[1]*256+a[2])*256+a[3])*256+a[4]}
-        BEGIN {split(lan,l,"/"); start=num(l[1]); end=start+2^(32-l[2])}
+        BEGIN {
+            split(lan,l,"/"); start=num(l[1]); end=start+2^(32-l[2])
+            low=num("100.64.0.0"); high=low+2^22
+            if(start<high && end>low) merge=0
+        }
+        $1=="default" {merge=0}
         $2=="dev" && $3==dev && $1~/^[0-9.]+(\/[0-9]+)?$/ {
             split($1,p,"/"); bits=(p[2]==""?32:p[2]+0)
             split(p[1],a,"[.]")
+            if(bits<10 && num(p[1])<high && num(p[1])+2^(32-bits)>low) merge=0
             if (!((a[1]==10 && bits>=8) ||
                   (a[1]==172 && a[2]>=16 && a[2]<=31 && bits>=12) ||
                   (a[1]==192 && a[2]==168 && bits>=16) ||
                   (a[1]==100 && a[2]>=64 && a[2]<=127 && bits>=10))) next
             if(num(p[1])<end && num(p[1])+2^(32-bits)>start) next
-            print $1
+            if(a[1]==100) peer[++peers]=$1
+            else print $1
+        }
+        END {
+            if(peers && merge) print "100.64.0.0/10"
+            else for(i=1;i<=peers;i++) print peer[i]
         }' | sort -u
 }
 returnPath() { ip -4 rule show | grep -Fq "iif $tun lookup $ap"; }

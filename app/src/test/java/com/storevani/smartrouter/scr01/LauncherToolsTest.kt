@@ -12,6 +12,13 @@ class LauncherToolsTest {
         assertFalse(shouldReturn(true,"$STOCK/.OtherActivity",true))
         assertFalse(shouldReturn(true,"com.vbook.android/.MainActivity",true))
     }
+    @Test fun waitsForScrootWithoutMatchingItself() {
+        assertFalse(shouldReturn(true,SCROOT_BUSY,true))
+        val pattern=Regex(SCROOT_BOOT)
+        assertTrue(pattern.containsMatchIn("/data/adb/ksu/bin/busybox sh /data/adb/modules/scr01_scroot_menu/boot-completed.sh"))
+        assertFalse(pattern.containsMatchIn("sh -c pgrep -f '$SCROOT_BOOT'"))
+        assertFalse(pattern.containsMatchIn("busybox sh /data/adb/modules/scr01_sms_receive/boot-completed.sh"))
+    }
     @Test fun associationAndTraffic() {
         val actual=parseRadio("$status\nstation=02:00:00:00:aa:bc\nsignal=-49\nconnected_time=64\nrx_bytes=2147483648\ntx_bytes=25")!!
         assertEquals("5 GHz",actual.band)
@@ -32,6 +39,9 @@ class LauncherToolsTest {
         assertTrue(ap.on)
         assertFalse(ap.hidden)
         assertEquals(3,ap.band)
+        fun choice(band:Int,channel:Int)=AccessPoint("on",b64(name)+"|$band|false|0|1|false|$channel").bandChoice
+        assertEquals(listOf(3,1,36,149),listOf(choice(3,0),choice(1,6),choice(2,36),choice(2,149)))
+        assertEquals(2,choice(2,44)) // An unlisted channel is kept unless the owner picks another one.
     }
     @Test fun credentialsAndLimits() {
         assertNull(wifiValidation("Nhà","", "0",false))

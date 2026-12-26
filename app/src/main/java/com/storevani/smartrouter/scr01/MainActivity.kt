@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
         RouterJournal.attach(this)
         finishInterruptedRestore()
         ShareSession.attach(this)
+        Guard.attach(this)
         RootCheck.start(this)
         Cellular.attach(this)
         orient(getSharedPreferences("layout", MODE_PRIVATE).getBoolean("wide", false))
@@ -242,6 +243,8 @@ private fun Router(activity: MainActivity) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (isActive) {
                 val started = android.os.SystemClock.elapsedRealtime()
+                // First, so that power cut by the charge limit is not mistaken for an unplugged cable.
+                Guard.refresh(activity)
                 info = withContext(Dispatchers.IO) { activity.readInfo(currentRadio()) }
                 sampleId++
                 HealthLog.record(info)
@@ -278,8 +281,9 @@ private fun Router(activity: MainActivity) {
             when(dialog){
                 "coffee" -> CoffeeDialog { dialog="" }
                 "signal" -> SignalFinder(info,sampleId) { dialog="" }
-                "pulse" -> NetworkHealth(info, speed.busy, {dialog="journal"}) { dialog="" }
+                "pulse" -> NetworkHealth(info, speed.busy, {dialog=it}) { dialog="" }
                 "journal" -> JournalDialog { dialog="" }
+                "ttl" -> TtlDialog { dialog="" }
                 "lock" -> LockStudio(mode,moment) { dialog="" }
                 "art" -> CompositionLocalProvider(LocalMotion provides (!info.conserve && !info.hot && !info.low)) {
                     ArtworkClock(moment) { dialog="" }

@@ -50,14 +50,10 @@ class NetworkToolsTest {
         assertEquals(200f,rate.down,.001f)
         assertEquals(1f,rate.up,.001f)
     }
-    @Test fun dataBudgetAndSharedInterval() {
-        listOf(1,8,32).forEach {
-            val plan=probePlan(it)
-            assertEquals(3*it,plan.totalMiB)
-            assertEquals(0,plan.downMiB%plan.lanes)
-            assertEquals(0,plan.upMiB%plan.lanes)
-        }
-        assertEquals(200.0,aggregateSpeed(25000000,25000000,1000000000),0.0001)
-        assertThrows(java.io.IOException::class.java){ aggregateSpeed(23,24,10) }
+    @Test fun plansBoundTimeAndData() {
+        val plans=probeScales.map(::probePlan)
+        assertEquals(listOf(55,280,1050),plans.map { it.totalMiB })
+        for(plan in plans) assertTrue(plan.seconds*1000-plan.warmMillis>=3000)
+        assertThrows(IllegalStateException::class.java){ probePlan(2) }
     }
 }

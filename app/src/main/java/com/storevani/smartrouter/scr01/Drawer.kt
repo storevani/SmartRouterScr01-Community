@@ -22,17 +22,21 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.core.graphics.drawable.toBitmap
 
 private data class Entry(val label:String,val component:ComponentName,val icon:ImageBitmap?)
-private data class Tool(val name:String,val icon:String,val tint:Long)
-private val tools=listOf(
-    Tool("Tìm sóng","signal",0xFFBBF882),Tool("Sức khỏe mạng","pulse",0xFF73DFEC),Tool("Nhật ký","journal",0xFFFFC677),
+// Tools that already have a place on another tab stay out of the grid but can still be searched.
+internal data class Tool(val name:String,val icon:String,val tint:Long,val elsewhere:Boolean=false)
+internal fun matchTools(all:List<Tool>,query:String)=
+    if(query.isBlank()) all.filter {!it.elsewhere} else all.filter {it.name.contains(query.trim(),true)}
+internal val tools=listOf(
+    Tool("Tìm sóng","signal",0xFFBBF882),Tool("Sức khỏe mạng","pulse",0xFF73DFEC,true),Tool("Nhật ký","journal",0xFFFFC677),
     Tool("Màn hình khóa","lock",0xFFBCAAFA),
     Tool("Sức khỏe","health",0xFFB5FB72),
     Tool("Sao lưu","backup",0xFF93BBFF),
     Tool("Profile","profiles",0xFFFFC677),
     Tool("Mời cà phê","coffee",0xFFFFC677),
-    Tool("Wi-Fi","wifi",0xFF73DFEC),Tool("Dữ liệu SIM","sim",0xFFFFC677),
-    Tool("Định tuyến","route",0xFF75D9B1),Tool("Thiết bị","pc",0xFF93BBFF),Tool("Mã QR","qr",0xFFF4F5FF),
-    Tool("Đo tốc độ","speed",0xFFBBF882),Tool("Thống kê","chart",0xFFBCAAFA),Tool("Tin nhắn","sms",0xFFFDA88C),
+    Tool("Wi-Fi","wifi",0xFF73DFEC,true),Tool("Dữ liệu SIM","sim",0xFFFFC677,true),
+    Tool("Định tuyến","route",0xFF75D9B1,true),Tool("VPN","shield",0xFFBCAAFA,true),Tool("TTL máy khách","ttl",0xFF75D9B1,true),
+    Tool("Thiết bị","pc",0xFF93BBFF,true),Tool("Mã QR","qr",0xFFF4F5FF,true),
+    Tool("Đo tốc độ","speed",0xFFBBF882,true),Tool("Thống kê","chart",0xFFBCAAFA),Tool("Tin nhắn","sms",0xFFFDA88C),
     Tool("Giao diện","settings",0xFFC4CFFA),Tool("Màn hình chính","home",0xFFB5FB72),
     Tool("Pin và màn hình","battery",0xFFFFD486)
 )
@@ -79,7 +83,7 @@ fun Drawer(select:(Int)->Unit,open:(String)->Unit){
         }
     }
     val matches=entries.filter{it.label.contains(query,true)}
-    val actions=tools.filter{it.name.contains(query,true)}
+    val actions=matchTools(tools,query)
     Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
         Heading("Ứng dụng")
         Surface(shape=tile){
@@ -101,7 +105,7 @@ fun Drawer(select:(Int)->Unit,open:(String)->Unit){
                         "wifi"->open("hotspot-tools")
                         "pc"->open("clients")
                         "home"->open("launcher")
-                        "route"->select(1)
+                        "route","shield"->select(1)
                         "speed"->select(2)
                         "sim"->open("mobile")
                         "chart"->open("traffic")

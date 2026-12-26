@@ -84,7 +84,7 @@ object ShareSession {
             else -> shareError(frame) + " Đã xác nhận gỡ chia sẻ."
         }
         SharePhase.STARTING -> "Đang kiểm tra ${provider.name} và điểm phát…"
-        SharePhase.ACTIVE -> if (view.frame == "WAITING") "Đã gỡ tuyến cũ. Đang chờ Tailscale kết nối lại trên cùng điểm phát." else "Đã cài ${view.frame?.substringAfter(' ')} tuyến IPv4 cho mọi máy Wi-Fi. Cần kiểm tra từ máy khách."
+        SharePhase.ACTIVE -> if (view.frame == "WAITING") "Đã gỡ tuyến cũ. Đang chờ Tailscale kết nối lại trên cùng điểm phát." else "Đã cài ${view.frame?.substringAfter(' ')} dải IPv4 cho mọi máy Wi-Fi. Cần kiểm tra từ máy khách."
         SharePhase.STOPPING -> "Đã yêu cầu dừng; đang chờ SCR01 xác nhận gỡ quy tắc."
         SharePhase.UNVERIFIED -> (view.frame?.let { shareError(it) + " " } ?: "") +
             "Chưa xác nhận gỡ hết quy tắc. Tạm khóa đổi mạng. Có thể kiểm tra lại hoặc dùng Samsung/USB."

@@ -26,6 +26,8 @@ internal fun ScreenDialog(activity: MainActivity, info: DeviceInfo, close: () ->
         if (info.hot) Text("Máy đang nóng. Đã giảm tần suất theo dõi.",color=MaterialTheme.colorScheme.error)
         EcoSwitch(activity)
         HorizontalDivider()
+        ChargeLimitCard()
+        HorizontalDivider()
         Label(if(level<0)"Độ sáng theo hệ thống" else "Độ sáng $level%",16,bold=true)
         Slider(value=if(level<0)50f else level.toFloat(), valueRange=10f..100f,
             onValueChange={level=it.toInt()}, onValueChangeFinished={save()})

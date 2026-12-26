@@ -12,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -20,17 +22,18 @@ import kotlinx.coroutines.channels.Channel
 internal object Recovery {
     var internet by mutableStateOf(false)
         private set
-    var vpn by mutableStateOf(false)
+    /** The VPN kept connected. Android allows one VPN at a time, so there is at most one. */
+    var vpn by mutableStateOf<VpnProvider?>(null)
         private set
     var message by mutableStateOf("Chỉ theo dõi")
-    val enabled get() = internet || vpn
+    val enabled get() = internet || vpn != null
     var generation = 0
         private set
-    fun set(context: Context, sim: Boolean, bird: Boolean) {
+    fun set(context: Context, sim: Boolean, keep: VpnProvider?) {
         generation++
         val intent = Intent(context, RecoveryService::class.java)
         internet = sim
-        vpn = bird
+        vpn = keep
         if (!enabled) {
             message = "Đã dừng thử lại"
             context.stopService(intent)
@@ -45,7 +48,7 @@ internal object Recovery {
     fun reset() {
         generation++
         internet = false
-        vpn = false
+        vpn = null
         message = "Chỉ theo dõi"
     }
 }
@@ -62,15 +65,15 @@ internal fun RecoveryCard() {
             Text("Internet SIM",Modifier.weight(1f))
             Switch(Recovery.internet,{ Recovery.set(context,it,Recovery.vpn) })
         }
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Text("Duy trì NetBird",Modifier.weight(1f))
-            Switch(Recovery.vpn,{ Recovery.set(context,Recovery.internet,it) },
-                enabled=Recovery.vpn || (!vpnTransitionBusy && VpnSession.observed.tail !in
-                    setOf(TunnelState.ACTIVE,TunnelState.STARTING)))
+        for (provider in listOf(NetBird,Tailscale)) Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Duy trì ${provider.name}",Modifier.weight(1f))
+            Switch(Recovery.vpn===provider,{ Recovery.set(context,Recovery.internet,if (it) provider else null) },
+                enabled=Recovery.vpn===provider || (!vpnTransitionBusy && canMaintain(provider,Recovery.vpn,VpnSession.observed)),
+                modifier=Modifier.semantics { contentDescription="Duy trì ${provider.name}" })
         }
-        Text("Chỉ trong phiên này. Yêu cầu lại mạng khi dữ liệu SIM đang bật. Duy trì NetBird cho phép tự kết nối hồ sơ đã cấp quyền, kể cả khi tắt từ app khác. Tối đa 5 lượt mỗi sự cố. Không tự chia sẻ VPN.",
+        Text("Chỉ trong phiên này. Yêu cầu lại mạng khi dữ liệu SIM đang bật. Duy trì VPN sẽ tự kết nối lại hồ sơ đã cấp quyền, kể cả khi tắt từ app khác. Mỗi lúc chỉ duy trì một VPN. Tối đa 5 lượt mỗi sự cố. Không tự chia sẻ VPN.",
             color=muted,style=MaterialTheme.typography.bodySmall)
-        if (active) TextButton(onClick={Recovery.set(context,false,false)}) { Text("Dừng tự phục hồi") }
+        if (active) TextButton(onClick={Recovery.set(context,false,null)}) { Text("Dừng tự phục hồi") }
     }
 }
 
@@ -148,11 +151,12 @@ class RecoveryService: Service() {
         while (currentCoroutineContext().isActive && token == Recovery.generation) {
             val link = Cellular.state
             if (link == Link.ONLINE) cellAttempts = 0
-            val bird = if (Recovery.vpn && link == Link.ONLINE) NetBird.state() else TunnelState.UNKNOWN
-            if (bird == TunnelState.ACTIVE) vpnAttempts = 0
-            val data = if (link == Link.ONLINE && !Recovery.vpn) true else mobileEnabled()
+            val kept = Recovery.vpn
+            val tunnelState = if (kept != null && link == Link.ONLINE) kept.state() else TunnelState.UNKNOWN
+            if (tunnelState == TunnelState.ACTIVE) vpnAttempts = 0
+            val data = if (link == Link.ONLINE && kept == null) true else mobileEnabled()
             if (token != Recovery.generation) return
-            val action = repairFor(link,data,Recovery.internet,Recovery.vpn,bird,networkMutationBusy)
+            val action = repairFor(link,data,Recovery.internet,kept != null,tunnelState,networkMutationBusy)
             val attempt = if (action == Repair.CELLULAR) cellAttempts else vpnAttempts
             if (action == Repair.NONE || attempt >= retrySeconds.size) {
                 Recovery.message = when {
@@ -162,7 +166,7 @@ class RecoveryService: Service() {
                     link == Link.CAPTIVE -> "Cần đăng nhập mạng"
                     action != Repair.NONE -> "Đã hết 5 lượt. Kiểm tra mạng hoặc tắt rồi bật lại."
                     link != Link.ONLINE -> "Đang chờ Internet SIM"
-                    Recovery.vpn -> bird.description
+                    kept != null -> "${kept.name}: ${tunnelState.description}"
                     else -> "Mạng đang hoạt động"
                 }
                 // Network events wake the monitor immediately. Slow fallback for changes outside the app.
@@ -170,7 +174,7 @@ class RecoveryService: Service() {
                 continue
             }
             val wait = retrySeconds[attempt]
-            val label = if (action == Repair.CELLULAR) "Internet SIM" else "NetBird"
+            val label = if (action == Repair.CELLULAR) "Internet SIM" else kept?.name.orEmpty()
             Recovery.message = "$label · thử ${attempt+1}/5 sau $wait giây"
             if (withTimeoutOrNull(wait*1000L) { signals.receive() } != null) continue
             val on = mobileEnabled()
@@ -179,10 +183,10 @@ class RecoveryService: Service() {
                 cellAttempts++
                 HealthLog.event("Yêu cầu lại mạng SIM · $cellAttempts/5",LogGroup.NETWORK)
                 refreshCellular(token)
-            } else if (Recovery.vpn) {
+            } else if (kept != null && Recovery.vpn === kept) {
                 vpnAttempts++
-                HealthLog.event("Thử lại NetBird · $vpnAttempts/5",LogGroup.NETWORK)
-                VpnSession.switch(applicationContext,NetBird,true,token)
+                HealthLog.event("Thử lại ${kept.name} · $vpnAttempts/5",LogGroup.NETWORK)
+                VpnSession.switch(applicationContext,kept,true,token)
             }
         }
     }

@@ -42,4 +42,15 @@ class TailscaleTest {
             for(connect in listOf(true,false)) assertFalse(vpnRequestAllowed(state,connect,true))
         }
     }
+
+    @Test fun onlyOneVpnIsKept() {
+        val off=VpnSnapshot(TunnelState.OFF,TunnelState.OFF)
+        for(p in listOf(NetBird,Tailscale)) {
+            assertTrue(canMaintain(p,null,off))
+            assertFalse(canMaintain(p,if(p===NetBird) Tailscale else NetBird,off))
+        }
+        assertTrue(canMaintain(Tailscale,null,VpnSnapshot(TunnelState.OTHER,TunnelState.ACTIVE)))
+        assertFalse(canMaintain(NetBird,null,VpnSnapshot(TunnelState.OTHER,TunnelState.ACTIVE)))
+        assertFalse(canMaintain(Tailscale,null,VpnSnapshot(TunnelState.OFF,TunnelState.MISSING)))
+    }
 }

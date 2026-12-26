@@ -84,7 +84,26 @@ internal data class RouterEvent(val at:Long, val group:LogGroup, val message:Str
 internal fun appendEvent(log:List<RouterEvent>,event:RouterEvent):List<RouterEvent> {
     val last=log.firstOrNull()
     if(last!=null && last.group==event.group && last.message==event.message && event.at-last.at in 0..4999) return log
-    return listOf(event)+log.take(149)
+    // Radio changes are frequent. Keep them from pushing out network and device events.
+    var radio=0
+    return (listOf(event)+log).filter { it.group!=LogGroup.RADIO || ++radio<=RADIO_EVENTS }.take(150)
+}
+internal const val RADIO_EVENTS=40
+
+// Report a band only after it holds for a minute, so 4G/5G flapping is not logged.
+// A long gap between samples (screen off) is not evidence that the band held.
+internal class StableBand(private val holdMs:Long=60_000, private val gapMs:Long=45_000) {
+    private var reported:String?=null
+    private var candidate:String?=null
+    private var since=0L
+    private var last=0L
+    fun sample(band:String, now:Long):String? {
+        if(band!=candidate || now-last>gapMs) { candidate=band; since=now }
+        last=now
+        if(band==reported || now-since<holdMs) return null
+        reported=band
+        return band
+    }
 }
 
 internal fun signalDelay(elapsedMs: Long) = (10_000L - elapsedMs).coerceAtLeast(0L)
